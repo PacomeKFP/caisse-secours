@@ -30,7 +30,8 @@ export default function Synchronization() {
         setShowImportModal(false)
     }
 
-    const handleExport = async (fromDate: string, toDate: string) => {
+    const handleExport = async (_fromDate: string, toDate: string) => {
+        // Note: _fromDate is passed by ExportModal but getTransactionsForExport() doesn't filter by date range yet
         const rawData = await getTransactionsForExport()
 
         if (rawData.transactions.length === 0) {

@@ -8,12 +8,12 @@ const DATABASE_NAME = 'caisse-secours.db'
 // Initialize database and create tables if not exist
 export async function initDB(): Promise<void> {
   try {
-    db = await CapacitorSQLite.open({
+    db = (await CapacitorSQLite.open({
       database: DATABASE_NAME
-    } as any)
+    })) as unknown as SQLiteDBConnection
 
     // Create tables
-    await db.execute(`
+    await db!.execute(`
       CREATE TABLE IF NOT EXISTS clients (
         id TEXT PRIMARY KEY,
         matricule TEXT NOT NULL,
@@ -342,5 +342,5 @@ export async function exportAllData(): Promise<{ clients: Client[]; transactions
 
 // Compatibility with old storage API
 export const getExportRecord = async () => null
-export const updateExportRecord = async () => {}
+export const updateExportRecord = async (_exportDate: string) => {}
 export const getTransactionsForExport = async () => ({ transactions: await getTransactions() })
