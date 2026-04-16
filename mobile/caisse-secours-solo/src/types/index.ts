@@ -52,19 +52,48 @@ export interface StandardExportFormat {
 }
 
 // Types pour la navigation
-export type TabType = 'dashboard' | 'clients' | 'sync'
+export type TabType = 'dashboard' | 'clients' | 'commissions'
 
 export interface CommissionConfig {
   id: string
   montantMin: number
-  montantMax?: number
-  montant: number
+  montantMax: number | null   // null = illimité (dernière tranche)
+  montant: number             // montant fixe de commission
   ordre: number
+}
+
+export interface Commission {
+  id: string
+  clientId: string
+  montantTotal: number        // solde brut au moment du calcul
+  commission: number          // montant prélevé
+  label: string               // ex: "Commission 2025-01"
+  type: string                // "mensuelle"
+  moisAnnee: string           // "YYYY-MM"
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ClientWithBalance extends Client {
+  soldeBrut: number           // dépôts - retraits normaux (sans COMMISSION_SYSTEM)
+  soldeNet: number            // dépôts - tous retraits (commissions comprises)
+  totalDepots: number
+  totalRetraits: number
+  totalCommissions: number
+}
+
+export interface CommissionPreview {
+  client: Client
+  soldeBrut: number
+  commission: number
+  tranche: CommissionConfig
 }
 
 export interface DashboardStats {
   totalCollected: number
   totalTransactions: number
-  totalBalance: number
+  totalBrut: number           // solde brut total tous clients
+  totalNet: number            // solde net total tous clients
   activeClients: number
+  totalCommissionsThisMonth: number
 }
