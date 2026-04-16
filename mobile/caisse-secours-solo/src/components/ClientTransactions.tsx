@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import type { Client, Transaction } from '../types'
-import { getTransactions, saveTransaction } from '../lib/storage'
+import { getTransactions, saveTransaction, calculateClientBalances } from '../lib/storage'
 import AddTransactionModal from './AddTransactionModal'
 
 interface ClientTransactionsProps {
@@ -8,13 +8,25 @@ interface ClientTransactionsProps {
   onBack: () => void
 }
 
+type FilterType = 'all' | 'depot' | 'retrait' | 'commission'
+
 export default function ClientTransactions({ client, onBack }: ClientTransactionsProps) {
   const [transactions, setTransactions] = useState<Transaction[]>([])
+  const [filter, setFilter] = useState<FilterType>('all')
   const [showAddModal, setShowAddModal] = useState(false)
+  const [soldeBrut, setSoldeBrut] = useState(0)
+  const [soldeNet, setSoldeNet] = useState(0)
 
   useEffect(() => {
-    getTransactions(client.id).then(setTransactions)
+    calculateClientBalances(client.id).then(b => {
+      setSoldeBrut(b.soldeBrut)
+      setSoldeNet(b.soldeNet)
+    })
   }, [client.id])
+
+  useEffect(() => {
+    getTransactions(client.id, filter).then(setTransactions)
+  }, [client.id, filter])
 
   const handleAddTransaction = async (transactionData: {
     type: 'depot' | 'retrait'
@@ -26,7 +38,12 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
       ...transactionData,
       clientId: client.id
     })
-    setTransactions(prev => [newTransaction, ...prev])
+    // Refresh
+    getTransactions(client.id, filter).then(setTransactions)
+    calculateClientBalances(client.id).then(b => {
+      setSoldeBrut(b.soldeBrut)
+      setSoldeNet(b.soldeNet)
+    })
     setShowAddModal(false)
   }
 
@@ -45,64 +62,96 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
     })
   }
 
-  const calculateBalance = () => {
-    return transactions.reduce((acc, t) => {
-      return t.type === 'depot' ? acc + t.montant : acc - t.montant
-    }, 0)
-  }
-
-  const balance = calculateBalance()
+  const filters: { id: FilterType; label: string }[] = [
+    { id: 'all', label: 'Tout' },
+    { id: 'depot', label: 'Dépôts' },
+    { id: 'retrait', label: 'Retraits' },
+    { id: 'commission', label: 'Commissions' },
+  ]
 
   return (
     <>
       <div className="header">
-        <button className="back-btn" onClick={onBack}>
-          ←
-        </button>
+        <button className="back-btn" onClick={onBack}>←</button>
         <div>
           <h1>{client.nom}</h1>
-          <p style={{ fontSize: '0.9rem', color: '#666' }}>
-            Solde: <span style={{ 
-              fontWeight: 'bold', 
-              color: balance >= 0 ? '#28a745' : '#dc3545' 
-            }}>
-              {balance.toLocaleString('fr-FR')} FCFA
-            </span>
+          <p className="solde-header-line">
+            Brut : <strong style={{ color: soldeBrut >= 0 ? '#28a745' : '#dc3545' }}>
+              {soldeBrut.toLocaleString('fr-FR')} FCFA
+            </strong>
+            {soldeNet !== soldeBrut && (
+              <> &nbsp;·&nbsp; Net : <strong style={{ color: '#6c757d' }}>
+                {soldeNet.toLocaleString('fr-FR')} FCFA
+              </strong></>
+            )}
           </p>
         </div>
       </div>
-      
+
       <div className="content">
+        <div className="filter-pills">
+          {filters.map(f => (
+            <button
+              key={f.id}
+              className={`pill ${filter === f.id ? 'active' : ''} ${f.id === 'commission' ? 'commission-pill' : ''}`}
+              onClick={() => setFilter(f.id)}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+
         {transactions.length === 0 ? (
           <div className="empty-state">
             <h3>Aucune transaction</h3>
-            <p>Ajoutez la première transaction pour {client.nom}</p>
+            <p>
+              {filter === 'all'
+                ? `Ajoutez la première transaction pour ${client.nom}`
+                : 'Aucune transaction dans cette catégorie'}
+            </p>
           </div>
         ) : (
           <div>
             <h2 style={{ marginBottom: '1rem', fontSize: '1.1rem' }}>
               Transactions ({transactions.length})
             </h2>
-            {transactions.map(transaction => (
-              <div key={transaction.id} className="transaction-item" style={{ width: '100%', marginBottom: '1rem' }}>
-                <div style={{ width: '100%' }}>
-                  <h4 style={{ fontSize: '1.1rem', fontWeight: 'bold', margin: '0 0 0.25rem 0', color: transaction.type === 'depot' ? '#28a745' : '#dc3545' }}>
-                    {formatAmount(transaction.montant, transaction.type)}
-                  </h4>
-                  <p style={{ fontSize: '0.9rem', color: '#666', margin: '0 0 0.5rem 0' }}>{formatDate(transaction.createdAt)}</p>
-                  <p style={{ fontSize: '0.8rem', color: '#999', margin: 0 }}>{transaction.sourceDestination}</p>
-                  {transaction.description && (
-                    <p style={{ fontSize: '0.8rem', color: '#999', fontStyle: 'italic', margin: '0.25rem 0 0 0' }}>{transaction.description}</p>
-                  )}
+            {transactions.map(transaction => {
+              const isCommission = transaction.sourceDestination === 'COMMISSION_SYSTEM'
+              return (
+                <div key={transaction.id} className="transaction-item" style={{ width: '100%', marginBottom: '1rem' }}>
+                  <div style={{ width: '100%' }}>
+                    <h4 style={{
+                      fontSize: '1.1rem',
+                      fontWeight: 'bold',
+                      margin: '0 0 0.25rem 0',
+                      color: transaction.type === 'depot' ? '#28a745' : (isCommission ? '#6f42c1' : '#dc3545')
+                    }}>
+                      {formatAmount(transaction.montant, transaction.type)}
+                      {isCommission && <span className="badge-commission">Commission</span>}
+                    </h4>
+                    <p style={{ fontSize: '0.9rem', color: '#666', margin: '0 0 0.5rem 0' }}>
+                      {formatDate(transaction.createdAt)}
+                    </p>
+                    {!isCommission && (
+                      <p style={{ fontSize: '0.8rem', color: '#999', margin: 0 }}>
+                        {transaction.sourceDestination}
+                      </p>
+                    )}
+                    {transaction.description && (
+                      <p style={{ fontSize: '0.8rem', color: '#999', fontStyle: 'italic', margin: '0.25rem 0 0 0' }}>
+                        {transaction.description}
+                      </p>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         )}
       </div>
 
       <div style={{ position: 'fixed', bottom: '2rem', left: '50%', transform: 'translateX(-50%)' }}>
-        <button 
+        <button
           onClick={() => setShowAddModal(true)}
           style={{
             backgroundColor: '#007AFF',

@@ -1,15 +1,15 @@
 import { useState, useEffect } from 'react'
-import type { Client } from '../types'
+import type { ClientWithBalance } from '../types'
 import { getClientsWithBalance, saveClient } from '../lib/storage'
 import AddClientModal from './AddClientModal'
 
 interface ClientsListProps {
-  onSelectClient: (client: Client) => void
-  onAddTransaction: (client: Client) => void
+  onSelectClient: (client: ClientWithBalance) => void
+  onAddTransaction: (client: ClientWithBalance) => void
 }
 
 export default function ClientsList({ onSelectClient, onAddTransaction }: ClientsListProps) {
-  const [clients, setClients] = useState<(Client & { solde: number })[]>([])
+  const [clients, setClients] = useState<ClientWithBalance[]>([])
   const [searchTerm, setSearchTerm] = useState('')
   const [showAddModal, setShowAddModal] = useState(false)
 
@@ -52,7 +52,7 @@ export default function ClientsList({ onSelectClient, onAddTransaction }: Client
         {filteredClients.length === 0 ? (
           <div className="empty-state">
             <h3>{searchTerm ? 'Aucun client trouvé' : 'Aucun client'}</h3>
-            <p>{searchTerm ? 'Aucun client ne correspond à votre recherche' : 'Importez des clients pour commencer'}</p>
+            <p>{searchTerm ? 'Aucun client ne correspond à votre recherche' : 'Appuyez sur + pour créer un client'}</p>
           </div>
         ) : (
           <div>
@@ -69,6 +69,8 @@ export default function ClientsList({ onSelectClient, onAddTransaction }: Client
         )}
       </div>
 
+      <button className="fab" onClick={() => setShowAddModal(true)}>+</button>
+
       {showAddModal && (
         <AddClientModal
           onSave={handleAddClient}
@@ -79,15 +81,15 @@ export default function ClientsList({ onSelectClient, onAddTransaction }: Client
   )
 }
 
-// Client Card Component - Responsive layout
+// Client Card Component
 interface ClientCardProps {
-  client: Client & { solde: number }
+  client: ClientWithBalance
   onSelect: () => void
   onAddTransaction: () => void
 }
 
 function ClientCard({ client, onSelect, onAddTransaction }: ClientCardProps) {
-  const isPositive = client.solde >= 0
+  const isPositive = client.soldeBrut >= 0
 
   return (
     <div className="card client-card" onClick={onSelect}>
@@ -101,8 +103,15 @@ function ClientCard({ client, onSelect, onAddTransaction }: ClientCardProps) {
           <p className="client-matricule">{client.matricule}</p>
         </div>
 
-        <div className={`balance-badge ${isPositive ? 'positive' : 'negative'}`}>
-          {client.solde.toLocaleString('fr-FR')} FCFA
+        <div className="solde-container">
+          <span className={`solde-brut ${isPositive ? '' : 'negative'}`}>
+            {client.soldeBrut.toLocaleString('fr-FR')} FCFA
+          </span>
+          {client.totalCommissions > 0 && (
+            <span className="solde-net">
+              Net : {client.soldeNet.toLocaleString('fr-FR')} FCFA
+            </span>
+          )}
         </div>
       </div>
 

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { generateMatricule } from '../lib/storage'
 
 interface AddClientModalProps {
   onSave: (client: { matricule: string; nom: string; telephone: string }) => void
@@ -10,9 +11,13 @@ export default function AddClientModal({ onSave, onClose }: AddClientModalProps)
   const [nom, setNom] = useState('')
   const [telephone, setTelephone] = useState('')
 
+  useEffect(() => {
+    generateMatricule().then(setMatricule).catch(() => setMatricule('CLT001'))
+  }, [])
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    
+
     if (!matricule.trim() || !nom.trim() || !telephone.trim()) {
       alert('Tous les champs sont requis')
       return
@@ -29,7 +34,7 @@ export default function AddClientModal({ onSave, onClose }: AddClientModalProps)
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={e => e.stopPropagation()}>
         <h2>Nouveau client</h2>
-        
+
         <form onSubmit={handleSubmit}>
           <div className="form-group">
             <label>Matricule</label>
@@ -37,7 +42,7 @@ export default function AddClientModal({ onSave, onClose }: AddClientModalProps)
               type="text"
               value={matricule}
               onChange={e => setMatricule(e.target.value)}
-              placeholder="Ex: CL001"
+              placeholder="Ex: CLT001"
               autoFocus
             />
           </div>
