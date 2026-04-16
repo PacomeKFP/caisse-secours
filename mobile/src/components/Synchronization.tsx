@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Upload, Download, FileText } from 'lucide-react'
 import { getExportRecord, importClients, getTransactionsForExport, updateExportRecord } from '../lib/storage'
 import { exportToDocuments, generateFileName } from '../lib/fileExport'
@@ -6,24 +6,32 @@ import ExportModal from './ExportModal'
 import ImportModal from './ImportModal'
 import type { ImportClientsData, StandardExportFormat } from '../types'
 
+interface ExportRecord {
+    lastExportDate: string
+    exportCount: number
+}
+
 export default function Synchronization() {
     const [showExportModal, setShowExportModal] = useState(false)
     const [showImportModal, setShowImportModal] = useState(false)
+    const [exportRecord, setExportRecord] = useState<ExportRecord | null>(null)
 
-    const exportRecord = getExportRecord()
+    useEffect(() => {
+        getExportRecord().then(setExportRecord)
+    }, [])
 
     const lastExportDate = exportRecord
         ? new Date(exportRecord.lastExportDate).toLocaleDateString('fr-FR')
         : 'Aucune exportation'
 
-    const handleImport = (data: ImportClientsData) => {
-        const result = importClients(data.clients)
+    const handleImport = async (data: ImportClientsData) => {
+        const result = await importClients(data.clients)
         alert(`Import terminé: ${result.imported} clients importés, ${result.skipped} ignorés`)
         setShowImportModal(false)
     }
 
     const handleExport = async (fromDate: string, toDate: string) => {
-        const rawData = getTransactionsForExport(fromDate, toDate)
+        const rawData = await getTransactionsForExport()
 
         if (rawData.transactions.length === 0) {
             alert('Aucune nouvelle transaction à exporter')
@@ -47,7 +55,7 @@ export default function Synchronization() {
 
         if (result.success) {
             // Mettre à jour le record d'export
-            updateExportRecord(toDate)
+            await updateExportRecord(toDate)
             setShowExportModal(false)
             alert(`✅ Export réussi !\n\n${rawData.transactions.length} transactions exportées\n\nFichier: ${result.path}`)
         } else {

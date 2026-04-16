@@ -14,12 +14,13 @@ export default function ClientsList({ onSelectClient, onAddTransaction }: Client
   const [showAddModal, setShowAddModal] = useState(false)
 
   useEffect(() => {
-    setClients(getClientsWithBalance())
+    getClientsWithBalance().then(setClients)
   }, [])
 
-  const handleAddClient = (clientData: { matricule: string; nom: string; telephone: string }) => {
-    saveClient(clientData)
-    setClients(getClientsWithBalance())
+  const handleAddClient = async (clientData: { matricule: string; nom: string; telephone: string }) => {
+    await saveClient(clientData)
+    const updatedClients = await getClientsWithBalance()
+    setClients(updatedClients)
     setShowAddModal(false)
   }
 

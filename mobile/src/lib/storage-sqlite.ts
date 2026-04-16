@@ -9,10 +9,8 @@ const DATABASE_NAME = 'caisse-secours.db'
 export async function initDB(): Promise<void> {
   try {
     db = await CapacitorSQLite.open({
-      database: DATABASE_NAME,
-      encrypted: false,
-      mode: 'no-encryption'
-    })
+      database: DATABASE_NAME
+    } as any)
 
     // Create tables
     await db.execute(`

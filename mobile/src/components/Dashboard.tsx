@@ -12,15 +12,17 @@ export default function Dashboard() {
     })
 
     useEffect(() => {
-        const todayStats = getTodayStats()
-        const totalBalance = getTotalClientsBalance()
-        const activeClients = getActiveClientsCount()
-
-        setStats({
-            totalCollected: todayStats.totalCollected,
-            totalTransactions: todayStats.totalTransactions,
-            totalBalance,
-            activeClients
+        Promise.all([
+            getTodayStats(),
+            getTotalClientsBalance(),
+            getActiveClientsCount()
+        ]).then(([todayStats, totalBalance, activeClients]) => {
+            setStats({
+                totalCollected: todayStats.totalCollected,
+                totalTransactions: todayStats.totalTransactions,
+                totalBalance,
+                activeClients
+            })
         })
     }, [])
 

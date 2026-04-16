@@ -54,6 +54,14 @@ export interface StandardExportFormat {
 // Types pour la navigation
 export type TabType = 'dashboard' | 'clients' | 'sync'
 
+export interface CommissionConfig {
+  id: string
+  montantMin: number
+  montantMax?: number
+  montant: number
+  ordre: number
+}
+
 export interface DashboardStats {
   totalCollected: number
   totalTransactions: number

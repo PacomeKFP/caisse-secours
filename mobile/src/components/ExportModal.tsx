@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { getTransactionsForExport } from '../lib/storage'
 
 interface ExportModalProps {
@@ -9,16 +9,23 @@ interface ExportModalProps {
 
 export default function ExportModal({ onExport, onClose, lastExportDate }: ExportModalProps) {
   const today = new Date().toISOString().split('T')[0]
-  const defaultFromDate = lastExportDate 
+  const defaultFromDate = lastExportDate
     ? new Date(lastExportDate).toISOString().split('T')[0]
     : new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0] // 7 jours
-  
+
   const [fromDate, setFromDate] = useState(defaultFromDate)
   const [toDate, setToDate] = useState(today)
+  const [previewCount, setPreviewCount] = useState(0)
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    getTransactionsForExport().then(data => {
+      setPreviewCount(data.transactions.length)
+    })
+  }, [fromDate, toDate])
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    
+
     if (!fromDate || !toDate) {
       alert('Les deux dates sont requises')
       return
@@ -30,8 +37,8 @@ export default function ExportModal({ onExport, onClose, lastExportDate }: Expor
     }
 
     // Vérifier s'il y a des transactions à exporter
-    const exportData = getTransactionsForExport(fromDate, toDate + 'T23:59:59.999Z')
-    
+    const exportData = await getTransactionsForExport()
+
     if (exportData.transactions.length === 0) {
       alert('Aucune nouvelle transaction trouvée pour cette période')
       return
@@ -39,8 +46,6 @@ export default function ExportModal({ onExport, onClose, lastExportDate }: Expor
 
     onExport(fromDate, toDate + 'T23:59:59.999Z')
   }
-
-  const previewCount = getTransactionsForExport(fromDate, toDate + 'T23:59:59.999Z').transactions.length
 
   return (
     <div className="modal-overlay" onClick={onClose}>

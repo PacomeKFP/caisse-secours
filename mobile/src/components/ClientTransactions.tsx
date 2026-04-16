@@ -13,16 +13,16 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
   const [showAddModal, setShowAddModal] = useState(false)
 
   useEffect(() => {
-    setTransactions(getTransactions(client.id))
+    getTransactions(client.id).then(setTransactions)
   }, [client.id])
 
-  const handleAddTransaction = (transactionData: {
+  const handleAddTransaction = async (transactionData: {
     type: 'depot' | 'retrait'
     montant: number
     description?: string
     sourceDestination: string
   }) => {
-    const newTransaction = saveTransaction({
+    const newTransaction = await saveTransaction({
       ...transactionData,
       clientId: client.id
     })
