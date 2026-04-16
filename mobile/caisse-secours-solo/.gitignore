@@ -1,0 +1,88 @@
+# Mobile Solo (Vite + Capacitor) - Local .gitignore
+# Same structure as distributed but independent configuration
+
+# Dependencies
+node_modules/
+package-lock.json
+/.pnp
+.pnp.js
+
+# Build output
+/dist/
+/build/
+
+# Vite
+.vite/
+dist/
+
+# Capacitor
+android/build/
+android/.gradle/
+android/local.properties
+capacitor.config.json
+ios/build/
+
+# Android specific
+*.apk
+*.aab
+*.jks
+local.gradle
+*.properties
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Database
+caisse-secours.db
+caisse-secours.db-wal
+caisse-secours.db-shm
+*.db
+
+# Backups
+*.db.bak
+*.db.tmp
+*.db.backup
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Temporary files
+tmp/
+temp/
+.cache/
+.turbo/
+
+# TypeScript
+*.tsbuildinfo
+tsconfig.tsbuildinfo
+
+# OS
+.DS_Store
+Thumbs.db
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+
+# Misc
+node_gyp_logs/
+*.pid
+.seed
+.pid.lock
+
+# Reports & exports (local only)
+reports/
+exports/
+backups/

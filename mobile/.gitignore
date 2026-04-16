@@ -1,0 +1,29 @@
+# Mobile folder - Workspace management
+
+# Each version manages its own dependencies independently
+# DO NOT install at this level
+
+# Never commit these at mobile/ root level
+node_modules/
+package-lock.json
+npm-debug.log*
+
+# Build artifacts
+dist/
+build/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Temporary
+tmp/
+temp/
+.cache/
+
+# Misc
+*.log

@@ -1,18 +1,16 @@
 {
   "name": "caisse-secours-monorepo",
   "version": "1.4.0",
-  "description": "Microfinance system - Web API + Mobile app",
+  "description": "Microfinance system - Web API + Mobile app (distributed & solo)",
   "private": true,
-  "workspaces": [
-    "web",
-    "mobile"
-  ],
   "scripts": {
     "dev:web": "cd web && npm run dev",
-    "dev:mobile": "cd mobile && npm run dev",
+    "dev:mobile:distributed": "cd mobile/caisse-secours-distributed && npm run dev",
+    "dev:mobile:solo": "cd mobile/caisse-secours-solo && npm run dev",
     "build:web": "cd web && npm run build",
-    "build:mobile": "cd mobile && npm run build",
-    "install:all": "npm install && cd web && npm install && cd ../mobile && npm install"
+    "build:mobile:distributed": "cd mobile/caisse-secours-distributed && npm run build",
+    "build:mobile:solo": "cd mobile/caisse-secours-solo && npm run build",
+    "install:all": "npm install && cd web && npm install && cd ../mobile/caisse-secours-distributed && npm install && cd ../caisse-secours-solo && npm install"
   },
   "keywords": [
     "microfinance",
