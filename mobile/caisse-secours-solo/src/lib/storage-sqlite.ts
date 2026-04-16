@@ -1,9 +1,12 @@
 import { CapacitorSQLite, SQLiteDBConnection } from '@capacitor-community/sqlite'
-import type { Client, Transaction, CommissionConfig } from '../types'
+import type { Client, Transaction, CommissionConfig, Commission, ClientWithBalance, CommissionPreview } from '../types'
 
 let db: SQLiteDBConnection | null = null
 
 const DATABASE_NAME = 'caisse-secours.db'
+
+// Generate unique ID
+export const generateId = (): string => Math.random().toString(36).substring(2) + Date.now().toString(36)
 
 // Initialize database and create tables if not exist
 export async function initDB(): Promise<void> {
@@ -35,6 +38,18 @@ export async function initDB(): Promise<void> {
         FOREIGN KEY(client_id) REFERENCES clients(id)
       );
 
+      CREATE TABLE IF NOT EXISTS commissions (
+        id TEXT PRIMARY KEY,
+        client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+        montant_total REAL NOT NULL,
+        commission REAL NOT NULL,
+        label TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'mensuelle',
+        mois_annee TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS commission_config (
         id TEXT PRIMARY KEY,
         montant_min REAL NOT NULL,
@@ -47,6 +62,24 @@ export async function initDB(): Promise<void> {
       CREATE INDEX IF NOT EXISTS idx_transactions_created_at ON transactions(created_at);
     `)
 
+    // Seed commission_config si vide
+    const configCount = await db!.query('SELECT COUNT(*) as count FROM commission_config')
+    const count = configCount.values?.[0]?.count ?? configCount.values?.[0]?.[0] ?? 0
+    if (Number(count) === 0) {
+      const defaultConfig = [
+        { id: generateId(), montant_min: 0, montant_max: 50000, montant: 1000, ordre: 1 },
+        { id: generateId(), montant_min: 50001, montant_max: 100000, montant: 2500, ordre: 2 },
+        { id: generateId(), montant_min: 100001, montant_max: 200000, montant: 5000, ordre: 3 },
+        { id: generateId(), montant_min: 200001, montant_max: null, montant: 10000, ordre: 4 },
+      ]
+      for (const c of defaultConfig) {
+        await db!.run(
+          `INSERT INTO commission_config (id, montant_min, montant_max, montant, ordre) VALUES (?, ?, ?, ?, ?)`,
+          [c.id, c.montant_min, c.montant_max, c.montant, c.ordre]
+        )
+      }
+    }
+
     console.log('Database initialized successfully')
   } catch (error) {
     console.error('Failed to initialize database:', error)
@@ -54,15 +87,83 @@ export async function initDB(): Promise<void> {
   }
 }
 
-// Generate unique ID
-export const generateId = (): string => Math.random().toString(36).substring(2) + Date.now().toString(36)
+function getDB(): SQLiteDBConnection {
+  if (!db) throw new Error('Database not initialized')
+  return db
+}
+
+// Helper: map a SQLite row (object) to Client
+function rowToClient(row: any): Client {
+  return {
+    id: row.id,
+    matricule: row.matricule,
+    nom: row.nom,
+    telephone: row.telephone,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+// Helper: map a SQLite row (object) to Transaction
+function rowToTransaction(row: any): Transaction {
+  return {
+    id: row.id,
+    clientId: row.client_id,
+    type: row.type as 'depot' | 'retrait',
+    montant: row.montant,
+    description: row.description,
+    sourceDestination: row.source_destination,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+// Helper: map a SQLite row (object) to CommissionConfig
+function rowToCommissionConfig(row: any): CommissionConfig {
+  return {
+    id: row.id,
+    montantMin: row.montant_min,
+    montantMax: row.montant_max ?? null,
+    montant: row.montant,
+    ordre: row.ordre,
+  }
+}
+
+// Helper: map a SQLite row (object) to Commission
+function rowToCommission(row: any): Commission {
+  return {
+    id: row.id,
+    clientId: row.client_id,
+    montantTotal: row.montant_total,
+    commission: row.commission,
+    label: row.label,
+    type: row.type,
+    moisAnnee: row.mois_annee,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+// GENERATE MATRICULE
+export async function generateMatricule(): Promise<string> {
+  const db = getDB()
+  const result = await db.query(
+    'SELECT matricule FROM clients ORDER BY created_at DESC LIMIT 1'
+  )
+  if (!result.values || result.values.length === 0) return 'CLT001'
+  const lastMatricule = (result.values[0].matricule ?? result.values[0][0]) as string
+  const match = lastMatricule.match(/\d+$/)
+  if (!match) return 'CLT001'
+  const nextNum = parseInt(match[0]) + 1
+  return `CLT${nextNum.toString().padStart(3, '0')}`
+}
 
 // CLIENTS
 export async function getClients(): Promise<Client[]> {
-  if (!db) throw new Error('Database not initialized')
+  const db = getDB()
   try {
     const result = await db.query('SELECT * FROM clients ORDER BY created_at DESC')
-    return (result.values || []) as Client[]
+    return (result.values || []).map(rowToClient)
   } catch (error) {
     console.error('Error fetching clients:', error)
     return []
@@ -70,7 +171,7 @@ export async function getClients(): Promise<Client[]> {
 }
 
 export async function saveClient(client: Omit<Client, 'id' | 'createdAt' | 'updatedAt'>): Promise<Client> {
-  if (!db) throw new Error('Database not initialized')
+  const db = getDB()
   try {
     const newClient: Client = {
       ...client,
@@ -100,7 +201,7 @@ export async function importClients(clientsData: Array<{
   createdAt?: string
   updatedAt?: string
 }>): Promise<{ imported: number; skipped: number; errors: string[] }> {
-  if (!db) throw new Error('Database not initialized')
+  const db = getDB()
 
   let imported = 0
   let skipped = 0
@@ -115,7 +216,6 @@ export async function importClients(clientsData: Array<{
           continue
         }
 
-        // Check if client exists
         const existing = await db.query(
           'SELECT id FROM clients WHERE matricule = ? OR id = ?',
           [clientData.matricule, clientData.id || '']
@@ -149,20 +249,84 @@ export async function importClients(clientsData: Array<{
   return { imported, skipped, errors }
 }
 
+// CALCULATE BALANCES
+export async function calculateClientBalances(clientId: string): Promise<{
+  soldeBrut: number
+  soldeNet: number
+  totalDepots: number
+  totalRetraits: number
+  totalCommissions: number
+}> {
+  const db = getDB()
+
+  const depots = await db.query(
+    `SELECT COALESCE(SUM(montant), 0) as total FROM transactions WHERE client_id = ? AND type = 'depot'`,
+    [clientId]
+  )
+  const retraits = await db.query(
+    `SELECT COALESCE(SUM(montant), 0) as total FROM transactions WHERE client_id = ? AND type = 'retrait' AND source_destination != 'COMMISSION_SYSTEM'`,
+    [clientId]
+  )
+  const commissions = await db.query(
+    `SELECT COALESCE(SUM(montant), 0) as total FROM transactions WHERE client_id = ? AND source_destination = 'COMMISSION_SYSTEM'`,
+    [clientId]
+  )
+
+  const totalDepots = Number(depots.values?.[0]?.total ?? depots.values?.[0]?.[0] ?? 0)
+  const totalRetraits = Number(retraits.values?.[0]?.total ?? retraits.values?.[0]?.[0] ?? 0)
+  const totalCommissions = Number(commissions.values?.[0]?.total ?? commissions.values?.[0]?.[0] ?? 0)
+
+  return {
+    totalDepots,
+    totalRetraits,
+    totalCommissions,
+    soldeBrut: totalDepots - totalRetraits,
+    soldeNet: totalDepots - totalRetraits - totalCommissions
+  }
+}
+
+// Compatibilité ancienne API
+export async function calculateClientBalance(clientId: string): Promise<number> {
+  const balances = await calculateClientBalances(clientId)
+  return balances.soldeBrut
+}
+
+export async function getClientsWithBalance(): Promise<ClientWithBalance[]> {
+  const clients = await getClients()
+  return Promise.all(
+    clients.map(async (client) => {
+      const balances = await calculateClientBalances(client.id)
+      return { ...client, ...balances }
+    })
+  )
+}
+
 // TRANSACTIONS
-export async function getTransactions(clientId?: string): Promise<Transaction[]> {
-  if (!db) throw new Error('Database not initialized')
+export async function getTransactions(
+  clientId?: string,
+  filter?: 'all' | 'depot' | 'retrait' | 'commission'
+): Promise<Transaction[]> {
+  const db = getDB()
   try {
-    let result
+    let query = 'SELECT * FROM transactions WHERE 1=1'
+    const params: any[] = []
+
     if (clientId) {
-      result = await db.query(
-        'SELECT * FROM transactions WHERE client_id = ? ORDER BY created_at DESC',
-        [clientId]
-      )
-    } else {
-      result = await db.query('SELECT * FROM transactions ORDER BY created_at DESC')
+      query += ' AND client_id = ?'
+      params.push(clientId)
     }
-    return (result.values || []) as Transaction[]
+
+    if (filter === 'depot') {
+      query += " AND type = 'depot'"
+    } else if (filter === 'retrait') {
+      query += " AND type = 'retrait' AND source_destination != 'COMMISSION_SYSTEM'"
+    } else if (filter === 'commission') {
+      query += " AND source_destination = 'COMMISSION_SYSTEM'"
+    }
+
+    query += ' ORDER BY created_at DESC'
+    const result = await db.query(query, params)
+    return (result.values || []).map(rowToTransaction)
   } catch (error) {
     console.error('Error fetching transactions:', error)
     return []
@@ -170,7 +334,7 @@ export async function getTransactions(clientId?: string): Promise<Transaction[]>
 }
 
 export async function saveTransaction(transaction: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>): Promise<Transaction> {
-  if (!db) throw new Error('Database not initialized')
+  const db = getDB()
   try {
     const newTransaction: Transaction = {
       ...transaction,
@@ -201,51 +365,12 @@ export async function saveTransaction(transaction: Omit<Transaction, 'id' | 'cre
   }
 }
 
-// CALCULATE BALANCE
-export async function calculateClientBalance(clientId: string): Promise<number> {
-  if (!db) throw new Error('Database not initialized')
-  try {
-    const result = await db.query(
-      `SELECT
-        COALESCE(SUM(CASE WHEN type = 'depot' THEN montant ELSE 0 END), 0) as depots,
-        COALESCE(SUM(CASE WHEN type = 'retrait' THEN montant ELSE 0 END), 0) as retraits
-       FROM transactions WHERE client_id = ?`,
-      [clientId]
-    )
-
-    if (result.values && result.values.length > 0) {
-      const row = result.values[0]
-      return Number(row.depots) - Number(row.retraits)
-    }
-    return 0
-  } catch (error) {
-    console.error('Error calculating balance:', error)
-    return 0
-  }
-}
-
-export async function getClientsWithBalance(): Promise<(Client & { solde: number })[]> {
-  try {
-    const clients = await getClients()
-    const clientsWithBalance = await Promise.all(
-      clients.map(async (client) => ({
-        ...client,
-        solde: await calculateClientBalance(client.id)
-      }))
-    )
-    return clientsWithBalance
-  } catch (error) {
-    console.error('Error getting clients with balance:', error)
-    return []
-  }
-}
-
 // COMMISSION CONFIG
 export async function getCommissionConfig(): Promise<CommissionConfig[]> {
-  if (!db) throw new Error('Database not initialized')
+  const db = getDB()
   try {
-    const result = await db.query('SELECT * FROM commission_config ORDER BY ordre')
-    return (result.values || []) as CommissionConfig[]
+    const result = await db.query('SELECT * FROM commission_config ORDER BY ordre ASC')
+    return (result.values || []).map(rowToCommissionConfig)
   } catch (error) {
     console.error('Error fetching commission config:', error)
     return []
@@ -253,17 +378,13 @@ export async function getCommissionConfig(): Promise<CommissionConfig[]> {
 }
 
 export async function saveCommissionConfig(config: CommissionConfig[]): Promise<void> {
-  if (!db) throw new Error('Database not initialized')
+  const db = getDB()
   try {
-    // Clear existing
     await db.run('DELETE FROM commission_config')
-
-    // Insert new
-    for (const item of config) {
+    for (const c of config) {
       await db.run(
-        `INSERT INTO commission_config (id, montant_min, montant_max, montant, ordre)
-         VALUES (?, ?, ?, ?, ?)`,
-        [item.id, item.montantMin, item.montantMax, item.montant, item.ordre]
+        'INSERT INTO commission_config (id, montant_min, montant_max, montant, ordre) VALUES (?, ?, ?, ?, ?)',
+        [c.id || generateId(), c.montantMin, c.montantMax ?? null, c.montant, c.ordre]
       )
     }
   } catch (error) {
@@ -272,9 +393,113 @@ export async function saveCommissionConfig(config: CommissionConfig[]): Promise<
   }
 }
 
+// COMMISSION LOGIC (pure function)
+export function calculateCommission(
+  soldeBrut: number,
+  config: CommissionConfig[]
+): { commission: number; tranche: CommissionConfig | null } {
+  const sorted = [...config].sort((a, b) => a.ordre - b.ordre)
+  for (const tranche of sorted) {
+    const inRange = tranche.montantMax === null
+      ? soldeBrut >= tranche.montantMin
+      : soldeBrut >= tranche.montantMin && soldeBrut <= tranche.montantMax
+    if (inRange) return { commission: tranche.montant, tranche }
+  }
+  return { commission: 0, tranche: null }
+}
+
+export async function previewCommissions(moisAnnee: string): Promise<{
+  previews: CommissionPreview[]
+  alreadyCollected: boolean
+}> {
+  const db = getDB()
+  const existing = await db.query(
+    'SELECT COUNT(*) as count FROM commissions WHERE mois_annee = ?',
+    [moisAnnee]
+  )
+  const existingCount = Number(existing.values?.[0]?.count ?? existing.values?.[0]?.[0] ?? 0)
+  const alreadyCollected = existingCount > 0
+  if (alreadyCollected) return { previews: [], alreadyCollected: true }
+
+  const config = await getCommissionConfig()
+  const clients = await getClientsWithBalance()
+  const previews: CommissionPreview[] = []
+
+  for (const client of clients) {
+    if (client.soldeBrut <= 0) continue
+    const { commission, tranche } = calculateCommission(client.soldeBrut, config)
+    if (commission > 0 && tranche) {
+      previews.push({ client, soldeBrut: client.soldeBrut, commission, tranche })
+    }
+  }
+
+  return { previews, alreadyCollected: false }
+}
+
+export async function collectCommissions(moisAnnee: string): Promise<{
+  collected: number
+  total: number
+}> {
+  const { previews, alreadyCollected } = await previewCommissions(moisAnnee)
+  if (alreadyCollected) throw new Error(`Commissions déjà collectées pour ${moisAnnee}`)
+  if (previews.length === 0) return { collected: 0, total: 0 }
+
+  const db = getDB()
+  const now = new Date().toISOString()
+  const [year, month] = moisAnnee.split('-')
+  const monthNames = ['Janvier','Février','Mars','Avril','Mai','Juin',
+                      'Juillet','Août','Septembre','Octobre','Novembre','Décembre']
+  const label = `Commission ${monthNames[parseInt(month) - 1]} ${year}`
+
+  await db.run('BEGIN TRANSACTION')
+  try {
+    for (const preview of previews) {
+      const commissionId = generateId()
+      const transactionId = generateId()
+
+      await db.run(
+        `INSERT INTO commissions (id, client_id, montant_total, commission, label, type, mois_annee, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, 'mensuelle', ?, ?, ?)`,
+        [commissionId, preview.client.id, preview.soldeBrut, preview.commission, label, moisAnnee, now, now]
+      )
+
+      await db.run(
+        `INSERT INTO transactions (id, client_id, type, montant, description, source_destination, created_at, updated_at)
+         VALUES (?, ?, 'retrait', ?, ?, 'COMMISSION_SYSTEM', ?, ?)`,
+        [transactionId, preview.client.id, preview.commission, label, now, now]
+      )
+    }
+    await db.run('COMMIT')
+  } catch (err) {
+    await db.run('ROLLBACK')
+    throw err
+  }
+
+  return { collected: previews.length, total: previews.reduce((s, p) => s + p.commission, 0) }
+}
+
+export async function getCommissions(
+  clientId?: string,
+  moisAnnee?: string
+): Promise<Commission[]> {
+  const db = getDB()
+  try {
+    let query = 'SELECT * FROM commissions WHERE 1=1'
+    const params: any[] = []
+    if (clientId) { query += ' AND client_id = ?'; params.push(clientId) }
+    if (moisAnnee) { query += ' AND mois_annee = ?'; params.push(moisAnnee) }
+    query += ' ORDER BY created_at DESC'
+    const result = await db.query(query, params)
+    return (result.values || []).map(rowToCommission)
+  } catch (error) {
+    console.error('Error fetching commissions:', error)
+    return []
+  }
+}
+
 // DASHBOARD STATS
 export async function getTodayStats() {
-  if (!db) throw new Error('Database not initialized')
+  const db = getDB()
   try {
     const today = new Date().toISOString().split('T')[0]
     const result = await db.query(
@@ -288,8 +513,8 @@ export async function getTodayStats() {
 
     const row = result.values?.[0]
     return {
-      totalCollected: row?.totalCollected || 0,
-      totalTransactions: row?.count || 0,
+      totalCollected: Number(row?.totalCollected ?? 0),
+      totalTransactions: Number(row?.count ?? 0),
       todayTransactions: await getTransactions()
     }
   } catch (error) {
@@ -298,18 +523,27 @@ export async function getTodayStats() {
   }
 }
 
-export async function getTotalClientsBalance(): Promise<number> {
+export async function getTotalClientsBalances(): Promise<{ totalBrut: number; totalNet: number }> {
   try {
     const clients = await getClientsWithBalance()
-    return clients.reduce((sum, client) => sum + client.solde, 0)
+    return {
+      totalBrut: clients.reduce((sum, c) => sum + c.soldeBrut, 0),
+      totalNet: clients.reduce((sum, c) => sum + c.soldeNet, 0),
+    }
   } catch (error) {
-    console.error('Error getting total balance:', error)
-    return 0
+    console.error('Error getting total balances:', error)
+    return { totalBrut: 0, totalNet: 0 }
   }
 }
 
+// Compatibilité ancienne API
+export async function getTotalClientsBalance(): Promise<number> {
+  const { totalBrut } = await getTotalClientsBalances()
+  return totalBrut
+}
+
 export async function getActiveClientsCount(): Promise<number> {
-  if (!db) throw new Error('Database not initialized')
+  const db = getDB()
   try {
     const thirtyDaysAgo = new Date()
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
@@ -321,9 +555,24 @@ export async function getActiveClientsCount(): Promise<number> {
       [thirtyDaysAgo.toISOString()]
     )
 
-    return result.values?.[0]?.count || 0
+    return Number(result.values?.[0]?.count ?? 0)
   } catch (error) {
     console.error('Error getting active clients count:', error)
+    return 0
+  }
+}
+
+export async function getTotalCommissionsThisMonth(): Promise<number> {
+  const db = getDB()
+  try {
+    const now = new Date()
+    const moisAnnee = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+    const result = await db.query(
+      `SELECT COALESCE(SUM(commission), 0) as total FROM commissions WHERE mois_annee = ?`,
+      [moisAnnee]
+    )
+    return Number(result.values?.[0]?.total ?? 0)
+  } catch (error) {
     return 0
   }
 }

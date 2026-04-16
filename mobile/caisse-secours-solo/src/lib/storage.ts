@@ -10,17 +10,25 @@
 export {
   initDB,
   generateId,
+  generateMatricule,
   getClients,
   saveClient,
   importClients,
   getTransactions,
   saveTransaction,
   calculateClientBalance,
+  calculateClientBalances,
   getClientsWithBalance,
   getCommissionConfig,
   saveCommissionConfig,
+  calculateCommission,
+  previewCommissions,
+  collectCommissions,
+  getCommissions,
   getTodayStats,
   getTotalClientsBalance,
+  getTotalClientsBalances,
+  getTotalCommissionsThisMonth,
   getActiveClientsCount,
   exportAllData,
   getExportRecord,
@@ -55,4 +63,4 @@ export {
 
 // ============================================================================
 
-export type { Client, Transaction, CommissionConfig } from '../types'
+export type { Client, Transaction, CommissionConfig, Commission, ClientWithBalance, CommissionPreview } from '../types'
