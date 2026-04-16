@@ -1,0 +1,3 @@
+{
+  "/api/clients/generate-matricule/route": "app/api/clients/generate-matricule/route.js"
+}

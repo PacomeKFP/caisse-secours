@@ -1,0 +1,3 @@
+{
+  "/(dashboard-group)/dashboard/page": "app/(dashboard-group)/dashboard/page.js"
+}
