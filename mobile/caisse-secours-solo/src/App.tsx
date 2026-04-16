@@ -4,7 +4,7 @@ import ClientTransactions from './components/ClientTransactions'
 import AddTransactionModal from './components/AddTransactionModal'
 import BottomNavigation from './components/BottomNavigation'
 import Dashboard from './components/Dashboard'
-import Synchronization from './components/Synchronization'
+import CommissionPage from './components/CommissionPage'
 import type { Client, TabType } from './types'
 import { saveTransaction, initDB } from './lib/storage'
 import './App.css'
@@ -61,8 +61,8 @@ function App() {
             onAddTransaction={handleAddTransaction}
           />
         )
-      case 'sync':
-        return <Synchronization />
+      case 'commissions':
+        return <CommissionPage />
       default:
         return <Dashboard />
     }
