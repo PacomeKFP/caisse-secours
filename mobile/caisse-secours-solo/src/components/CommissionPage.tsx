@@ -143,9 +143,20 @@ export default function CommissionPage() {
   const handleSaveTranche = (index: number, tranche: CommissionConfig) => {
     const updated = [...config]
     updated[index] = tranche
+
+    // Validate the entire config to catch overlaps/gaps
+    const validation = validateConfig(updated)
+    if (!validation.valid) {
+      setValidationError(validation.error || 'Configuration invalide')
+      return
+    }
+
     setConfig(updated)
     setEditingIndex(null)
     setValidationError('')
+    toast.success('Tranche modifiée', {
+      description: 'La modification sera appliquée à l\'enregistrement'
+    })
   }
 
   const handleSaveConfig = async () => {
@@ -160,11 +171,16 @@ export default function CommissionPage() {
     }
 
     try {
-      const sorted = [...config].sort((a, b) => a.montantMin - b.montantMin)
+      // Sort and renumber tranches based on montantMin
+      const sorted = [...config]
+        .sort((a, b) => a.montantMin - b.montantMin)
+        .map((tranche, idx) => ({ ...tranche, ordre: idx + 1 }))
+
       await saveCommissionConfig(sorted)
       setValidationError('')
       setEditingIndex(null)
       setSavedConfig(sorted)
+      setConfig(sorted) // Update config with correct ordre values
       toast.success('Configuration enregistrée', {
         description: 'Les tranches de commission ont été mises à jour'
       })
@@ -267,6 +283,20 @@ export default function CommissionPage() {
       {/* Config Tab */}
       {activeTab === 'config' && (
         <div className="commission-config">
+          {/* Validation Error Alert */}
+          {validationError && (
+            <div style={{
+              padding: '0.75rem',
+              marginBottom: '1rem',
+              backgroundColor: '#fee2e2',
+              color: '#c00',
+              borderRadius: '6px',
+              border: '1px solid #fca5a5',
+              fontSize: '0.9rem'
+            }}>
+              ⚠️ {validationError}
+            </div>
+          )}
 
           {/* Tranches List */}
           <div style={{ marginBottom: '2rem' }}>
@@ -275,6 +305,8 @@ export default function CommissionPage() {
               .map((tranche, displayIdx) => {
                 const actualIdx = config.findIndex(t => t.id === tranche.id)
                 const isUnsaved = isTrancheUnsaved(tranche)
+                // Ensure ordre field is always correct based on sorted position
+                const correctOrdre = displayIdx + 1
 
                 return (
                   <div
