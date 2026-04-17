@@ -2,15 +2,28 @@ import { CapacitorSQLite, SQLiteDBConnection } from '@capacitor-community/sqlite
 import type { Client, Transaction, CommissionConfig, Commission, ClientWithBalance, CommissionPreview } from '../types'
 
 let db: SQLiteDBConnection | null = null
-let dbReady: Promise<void> = Promise.resolve()
+let dbReady: Promise<void>
 let dbReadyResolve: (() => void) | null = null
 
 const DATABASE_NAME = 'caisse-secours.db'
+const DB_INIT_TIMEOUT = 10000 // 10 seconds timeout
 
 // Create a promise that resolves when DB is ready
-dbReady = new Promise((resolve) => {
-  dbReadyResolve = resolve
-})
+function createDbReadyPromise() {
+  return new Promise<void>((resolve) => {
+    dbReadyResolve = resolve
+    // Add timeout to prevent infinite waiting
+    setTimeout(() => {
+      if (dbReadyResolve) {
+        console.warn('Database initialization timeout - proceeding anyway')
+        dbReadyResolve()
+        dbReadyResolve = null
+      }
+    }, DB_INIT_TIMEOUT)
+  })
+}
+
+dbReady = createDbReadyPromise()
 
 // Generate unique ID
 export const generateId = (): string => Math.random().toString(36).substring(2) + Date.now().toString(36)
@@ -21,6 +34,11 @@ export async function initDB(): Promise<void> {
     // Skip DB initialization on web platform (dev mode)
     if (typeof window !== 'undefined' && !window.location.protocol.includes('capacitor')) {
       console.warn('Running on web platform - skipping SQLite initialization')
+      // Signal ready even on web platform
+      if (dbReadyResolve) {
+        dbReadyResolve()
+        dbReadyResolve = null
+      }
       return
     }
 
@@ -97,14 +115,15 @@ export async function initDB(): Promise<void> {
     // Signal that database is ready
     if (dbReadyResolve) {
       dbReadyResolve()
+      dbReadyResolve = null
     }
   } catch (error) {
     console.error('Failed to initialize database:', error)
-    // Even if web platform, mark as ready
+    // Mark as ready even on error so app doesn't hang
     if (dbReadyResolve) {
       dbReadyResolve()
+      dbReadyResolve = null
     }
-    throw error
   }
 }
 
