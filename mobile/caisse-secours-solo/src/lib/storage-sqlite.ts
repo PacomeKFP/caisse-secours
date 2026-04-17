@@ -11,6 +11,12 @@ export const generateId = (): string => Math.random().toString(36).substring(2) 
 // Initialize database and create tables if not exist
 export async function initDB(): Promise<void> {
   try {
+    // Skip DB initialization on web platform (dev mode)
+    if (typeof window !== 'undefined' && !window.location.protocol.includes('capacitor')) {
+      console.warn('Running on web platform - skipping SQLite initialization')
+      return
+    }
+
     db = (await CapacitorSQLite.open({
       database: DATABASE_NAME
     })) as unknown as SQLiteDBConnection
