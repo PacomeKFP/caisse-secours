@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Trash2, Edit2 } from 'lucide-react'
+import { Trash2, Edit2, ArrowUpDown } from 'lucide-react'
 import type { Client, Transaction } from '../types'
 import { getTransactions, saveTransaction, calculateClientBalances, updateTransaction, deleteTransaction } from '../lib/storage'
 import AddTransactionModal from './AddTransactionModal'
@@ -10,16 +10,34 @@ interface ClientTransactionsProps {
 }
 
 type FilterType = 'all' | 'depot' | 'retrait' | 'commission'
+type SortType = 'date-desc' | 'date-asc' | 'montant-desc' | 'montant-asc'
 
 export default function ClientTransactions({ client, onBack }: ClientTransactionsProps) {
   const [transactions, setTransactions] = useState<Transaction[]>([])
   const [filter, setFilter] = useState<FilterType>('all')
+  const [sort, setSort] = useState<SortType>('date-desc')
   const [showAddModal, setShowAddModal] = useState(false)
   const [soldeBrut, setSoldeBrut] = useState(0)
   const [soldeNet, setSoldeNet] = useState(0)
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
   const [deletingTransactionId, setDeletingTransactionId] = useState<string | null>(null)
   const [error, setError] = useState<string>('')
+
+  const sortTransactions = (txs: Transaction[], sortType: SortType): Transaction[] => {
+    const sorted = [...txs]
+    switch (sortType) {
+      case 'date-desc':
+        return sorted.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      case 'date-asc':
+        return sorted.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+      case 'montant-desc':
+        return sorted.sort((a, b) => b.montant - a.montant)
+      case 'montant-asc':
+        return sorted.sort((a, b) => a.montant - b.montant)
+      default:
+        return sorted
+    }
+  }
 
   useEffect(() => {
     calculateClientBalances(client.id).then(b => {
@@ -30,15 +48,17 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
 
   useEffect(() => {
     getTransactions(client.id).then(allTransactions => {
+      let filtered = allTransactions
       if (filter === 'all') {
-        setTransactions(allTransactions)
+        filtered = allTransactions
       } else if (filter === 'commission') {
-        setTransactions(allTransactions.filter(t => t.sourceDestination === 'COMMISSION_SYSTEM'))
+        filtered = allTransactions.filter(t => t.sourceDestination === 'COMMISSION_SYSTEM')
       } else {
-        setTransactions(allTransactions.filter(t => t.type === filter))
+        filtered = allTransactions.filter(t => t.type === filter)
       }
+      setTransactions(sortTransactions(filtered, sort))
     })
-  }, [client.id, filter])
+  }, [client.id, filter, sort])
 
   const handleAddTransaction = async (transactionData: {
     type: 'depot' | 'retrait'
@@ -50,15 +70,17 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
       ...transactionData,
       clientId: client.id
     })
-    // Refresh transactions with proper filtering
+    // Refresh transactions with proper filtering and sorting
     getTransactions(client.id).then(allTransactions => {
+      let filtered = allTransactions
       if (filter === 'all') {
-        setTransactions(allTransactions)
+        filtered = allTransactions
       } else if (filter === 'commission') {
-        setTransactions(allTransactions.filter(t => t.sourceDestination === 'COMMISSION_SYSTEM'))
+        filtered = allTransactions.filter(t => t.sourceDestination === 'COMMISSION_SYSTEM')
       } else {
-        setTransactions(allTransactions.filter(t => t.type === filter))
+        filtered = allTransactions.filter(t => t.type === filter)
       }
+      setTransactions(sortTransactions(filtered, sort))
     })
     // Recalculate balances
     calculateClientBalances(client.id).then(b => {
@@ -92,13 +114,15 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
 
       // Refresh transactions and balances
       getTransactions(client.id).then(allTransactions => {
+        let filtered = allTransactions
         if (filter === 'all') {
-          setTransactions(allTransactions)
+          filtered = allTransactions
         } else if (filter === 'commission') {
-          setTransactions(allTransactions.filter(t => t.sourceDestination === 'COMMISSION_SYSTEM'))
+          filtered = allTransactions.filter(t => t.sourceDestination === 'COMMISSION_SYSTEM')
         } else {
-          setTransactions(allTransactions.filter(t => t.type === filter))
+          filtered = allTransactions.filter(t => t.type === filter)
         }
+        setTransactions(sortTransactions(filtered, sort))
       })
 
       calculateClientBalances(client.id).then(b => {
@@ -119,13 +143,15 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
 
       // Refresh transactions and balances
       getTransactions(client.id).then(allTransactions => {
+        let filtered = allTransactions
         if (filter === 'all') {
-          setTransactions(allTransactions)
+          filtered = allTransactions
         } else if (filter === 'commission') {
-          setTransactions(allTransactions.filter(t => t.sourceDestination === 'COMMISSION_SYSTEM'))
+          filtered = allTransactions.filter(t => t.sourceDestination === 'COMMISSION_SYSTEM')
         } else {
-          setTransactions(allTransactions.filter(t => t.type === filter))
+          filtered = allTransactions.filter(t => t.type === filter)
         }
+        setTransactions(sortTransactions(filtered, sort))
       })
 
       calculateClientBalances(client.id).then(b => {
@@ -206,6 +232,28 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
               {f.label}
             </button>
           ))}
+        </div>
+
+        <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.5rem', alignItems: 'center' }}>
+          <span style={{ fontSize: '0.85rem', color: '#666', fontWeight: '500' }}>Tri:</span>
+          <button
+            onClick={() => setSort(sort === 'date-desc' ? 'date-asc' : 'date-desc')}
+            className={`pill ${sort.startsWith('date') ? 'active' : ''}`}
+            style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}
+            title={sort === 'date-desc' ? 'Plus récent d\'abord' : 'Plus ancien d\'abord'}
+          >
+            <ArrowUpDown size={14} />
+            Date {sort === 'date-desc' ? '↓' : '↑'}
+          </button>
+          <button
+            onClick={() => setSort(sort === 'montant-desc' ? 'montant-asc' : 'montant-desc')}
+            className={`pill ${sort.startsWith('montant') ? 'active' : ''}`}
+            style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}
+            title={sort === 'montant-desc' ? 'Plus élevé d\'abord' : 'Plus bas d\'abord'}
+          >
+            <ArrowUpDown size={14} />
+            Montant {sort === 'montant-desc' ? '↓' : '↑'}
+          </button>
         </div>
 
         {transactions.length === 0 ? (
