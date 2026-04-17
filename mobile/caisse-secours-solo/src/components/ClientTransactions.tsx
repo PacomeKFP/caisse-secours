@@ -22,6 +22,7 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
   const [deletingTransactionId, setDeletingTransactionId] = useState<string | null>(null)
   const [error, setError] = useState<string>('')
+  const [expandedTransactionId, setExpandedTransactionId] = useState<string | null>(null)
 
   const sortTransactions = (txs: Transaction[], sortType: SortType): Transaction[] => {
     const sorted = [...txs]
@@ -273,33 +274,66 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
             {transactions.map(transaction => {
               const isCommission = transaction.sourceDestination === 'COMMISSION_SYSTEM'
               const isDeleting = deletingTransactionId === transaction.id
+              const isExpanded = expandedTransactionId === transaction.id
 
               return (
-                <div key={transaction.id} className="transaction-item" style={{ width: '100%', marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem' }}>
-                  <div style={{ width: '100%', flex: 1 }}>
-                    <h4 style={{
-                      fontSize: '1.1rem',
-                      fontWeight: 'bold',
-                      margin: '0 0 0.25rem 0',
-                      color: transaction.type === 'depot' ? '#28a745' : (isCommission ? '#6f42c1' : '#dc3545')
-                    }}>
-                      {formatAmount(transaction.montant, transaction.type)}
-                      {isCommission && <span className="badge-commission">Commission</span>}
-                    </h4>
-                    <p style={{ fontSize: '0.9rem', color: '#666', margin: '0 0 0.5rem 0' }}>
-                      {formatDate(transaction.createdAt)}
-                    </p>
-                    {!isCommission && (
-                      <p style={{ fontSize: '0.8rem', color: '#999', margin: 0 }}>
-                        {transaction.sourceDestination}
+                <div key={transaction.id} className="transaction-item" style={{
+                  width: '100%',
+                  marginBottom: '1rem',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: isExpanded ? 'flex-start' : 'center',
+                  gap: '0.75rem',
+                  flexWrap: isExpanded ? 'wrap' : 'nowrap',
+                  cursor: 'pointer',
+                  paddingBottom: isExpanded ? '0.75rem' : 0,
+                  borderBottom: isExpanded ? '1px solid #e5e7eb' : 'none',
+                  transition: 'all 0.2s ease'
+                }}
+                onClick={() => !isDeleting && !editingTransaction && setExpandedTransactionId(isExpanded ? null : transaction.id)}
+                >
+                  {/* Compact view (always visible) */}
+                  <div style={{ width: '100%', flex: 1, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+                      <h4 style={{
+                        fontSize: '1.1rem',
+                        fontWeight: 'bold',
+                        margin: 0,
+                        color: transaction.type === 'depot' ? '#28a745' : (isCommission ? '#6f42c1' : '#dc3545')
+                      }}>
+                        {formatAmount(transaction.montant, transaction.type)}
+                      </h4>
+                      <p style={{ fontSize: '0.8rem', color: '#999', margin: '0.25rem 0 0 0' }}>
+                        {formatDate(transaction.createdAt)}
                       </p>
-                    )}
-                    {transaction.description && (
-                      <p style={{ fontSize: '0.8rem', color: '#999', fontStyle: 'italic', margin: '0.25rem 0 0 0' }}>
-                        {transaction.description}
-                      </p>
-                    )}
+                    </div>
+
+                    {/* Collapse/expand indicator */}
+                    <div style={{ fontSize: '1.2rem', color: '#ccc', marginLeft: 'auto', paddingRight: '0.5rem' }}>
+                      {isExpanded ? '▼' : '▶'}
+                    </div>
                   </div>
+
+                  {/* Expanded details (only show when expanded) */}
+                  {isExpanded && (
+                    <div style={{ width: '100%', paddingTop: '0.75rem', paddingBottom: 0, borderTop: '1px solid #e5e7eb', marginTop: 0 }}>
+                      {!isCommission && (
+                        <p style={{ fontSize: '0.8rem', color: '#999', margin: '0.5rem 0 0 0' }}>
+                          <strong>Source/Destination:</strong> {transaction.sourceDestination}
+                        </p>
+                      )}
+                      {transaction.description && (
+                        <p style={{ fontSize: '0.8rem', color: '#999', fontStyle: 'italic', margin: '0.5rem 0 0 0' }}>
+                          <strong>Description:</strong> {transaction.description}
+                        </p>
+                      )}
+                      {isCommission && (
+                        <p style={{ fontSize: '0.8rem', color: '#6f42c1', margin: '0.5rem 0 0 0' }}>
+                          <span className="badge-commission" style={{ fontSize: '0.75rem' }}>Commission</span>
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   {/* Action buttons */}
                   {isDeleting ? (
