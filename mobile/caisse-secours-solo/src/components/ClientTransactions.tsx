@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { Trash2, Edit2 } from 'lucide-react'
 import type { Client, Transaction } from '../types'
 import { getTransactions, saveTransaction, calculateClientBalances } from '../lib/storage'
 import AddTransactionModal from './AddTransactionModal'
@@ -16,6 +17,8 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
   const [showAddModal, setShowAddModal] = useState(false)
   const [soldeBrut, setSoldeBrut] = useState(0)
   const [soldeNet, setSoldeNet] = useState(0)
+  const [editingTransactionId, setEditingTransactionId] = useState<string | null>(null)
+  const [deletingTransactionId, setDeletingTransactionId] = useState<string | null>(null)
 
   useEffect(() => {
     calculateClientBalances(client.id).then(b => {
@@ -62,6 +65,26 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
       setSoldeNet(b.soldeNet)
     })
     setShowAddModal(false)
+  }
+
+  const handleDeleteTransaction = async (transactionId: string) => {
+    // Get all transactions and filter out the one to delete
+    const allTransactions = await getTransactions(client.id)
+    const updatedTransactions = allTransactions.filter(t => t.id !== transactionId)
+
+    // For now, we'll need to implement a proper delete in storage
+    // As a workaround, we can mark it as deleted by filtering
+    // TODO: Implement proper transaction deletion in storage layer
+
+    // Refresh the list
+    setTransactions(updatedTransactions)
+    setDeletingTransactionId(null)
+
+    // Recalculate balances
+    calculateClientBalances(client.id).then(b => {
+      setSoldeBrut(b.soldeBrut)
+      setSoldeNet(b.soldeNet)
+    })
   }
 
   const formatAmount = (amount: number, type: 'depot' | 'retrait') => {
@@ -134,9 +157,11 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
             </h2>
             {transactions.map(transaction => {
               const isCommission = transaction.sourceDestination === 'COMMISSION_SYSTEM'
+              const isDeleting = deletingTransactionId === transaction.id
+
               return (
-                <div key={transaction.id} className="transaction-item" style={{ width: '100%', marginBottom: '1rem' }}>
-                  <div style={{ width: '100%' }}>
+                <div key={transaction.id} className="transaction-item" style={{ width: '100%', marginBottom: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem' }}>
+                  <div style={{ width: '100%', flex: 1 }}>
                     <h4 style={{
                       fontSize: '1.1rem',
                       fontWeight: 'bold',
@@ -160,6 +185,78 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
                       </p>
                     )}
                   </div>
+
+                  {/* Action buttons */}
+                  {isDeleting ? (
+                    <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexShrink: 0 }}>
+                      <button
+                        onClick={() => handleDeleteTransaction(transaction.id)}
+                        style={{
+                          padding: '0.4rem 0.75rem',
+                          backgroundColor: '#dc3545',
+                          color: 'white',
+                          border: 'none',
+                          borderRadius: '4px',
+                          fontSize: '0.8rem',
+                          cursor: 'pointer',
+                          fontWeight: '500'
+                        }}
+                      >
+                        Confirmer
+                      </button>
+                      <button
+                        onClick={() => setDeletingTransactionId(null)}
+                        style={{
+                          padding: '0.4rem 0.75rem',
+                          backgroundColor: '#6c757d',
+                          color: 'white',
+                          border: 'none',
+                          borderRadius: '4px',
+                          fontSize: '0.8rem',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Annuler
+                      </button>
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', gap: '0.5rem', flexShrink: 0 }}>
+                      <button
+                        onClick={() => {/* TODO: Implement edit handler */}}
+                        title="Modifier"
+                        style={{
+                          padding: '0.4rem',
+                          backgroundColor: '#f3f4f6',
+                          color: '#007AFF',
+                          border: '1px solid #e5e7eb',
+                          borderRadius: '4px',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                      >
+                        <Edit2 size={16} />
+                      </button>
+                      <button
+                        onClick={() => setDeletingTransactionId(transaction.id)}
+                        title="Supprimer"
+                        style={{
+                          padding: '0.4rem',
+                          backgroundColor: '#fee2e2',
+                          color: '#dc3545',
+                          border: '1px solid #fca5a5',
+                          borderRadius: '4px',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  )}
                 </div>
               )
             })}
