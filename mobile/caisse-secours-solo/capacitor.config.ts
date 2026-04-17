@@ -4,7 +4,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 const isDevelopment = process.env.NODE_ENV === 'development';
 
 const config: CapacitorConfig = {
-  appId: 'com.caissesecours.collecte',
+  appId: 'com.caissesecours.collecte.solo',
   appName: 'Caisse Secours Collecte',
   webDir: 'dist',
   // Only use server URL in development, not for production APK

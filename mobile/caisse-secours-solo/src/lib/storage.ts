@@ -9,6 +9,7 @@
 // Option 1: SQLite (recommended for production - persistent offline storage)
 export {
   initDB,
+  waitForDB,
   generateId,
   generateMatricule,
   getClients,

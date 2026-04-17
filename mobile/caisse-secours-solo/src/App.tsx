@@ -6,7 +6,7 @@ import BottomNavigation from './components/BottomNavigation'
 import Dashboard from './components/Dashboard'
 import CommissionPage from './components/CommissionPage'
 import type { Client, TabType } from './types'
-import { saveTransaction, initDB } from './lib/storage'
+import { saveTransaction, initDB, waitForDB } from './lib/storage'
 import './App.css'
 
 function App() {
@@ -14,10 +14,21 @@ function App() {
   const [selectedClient, setSelectedClient] = useState<Client | null>(null)
   const [showTransactionModal, setShowTransactionModal] = useState(false)
   const [transactionClient, setTransactionClient] = useState<Client | null>(null)
+  const [dbReady, setDbReady] = useState(false)
 
   // Initialize database on app startup
   useEffect(() => {
-    initDB().catch(err => console.error('Failed to initialize database:', err))
+    const initializeApp = async () => {
+      try {
+        await initDB()
+        await waitForDB()
+        setDbReady(true)
+      } catch (err) {
+        console.error('Failed to initialize database:', err)
+        setDbReady(true) // Still mark as ready to show UI with empty data
+      }
+    }
+    initializeApp()
   }, [])
 
   const handleAddTransaction = (client: Client) => {
@@ -66,6 +77,16 @@ function App() {
       default:
         return <Dashboard />
     }
+  }
+
+  if (!dbReady) {
+    return (
+      <div className="app" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh' }}>
+        <div style={{ textAlign: 'center' }}>
+          <p style={{ fontSize: '16px', color: '#666' }}>Initialisation de l'application...</p>
+        </div>
+      </div>
+    )
   }
 
   return (

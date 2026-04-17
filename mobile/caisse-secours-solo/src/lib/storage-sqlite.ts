@@ -2,8 +2,15 @@ import { CapacitorSQLite, SQLiteDBConnection } from '@capacitor-community/sqlite
 import type { Client, Transaction, CommissionConfig, Commission, ClientWithBalance, CommissionPreview } from '../types'
 
 let db: SQLiteDBConnection | null = null
+let dbReady: Promise<void> = Promise.resolve()
+let dbReadyResolve: (() => void) | null = null
 
 const DATABASE_NAME = 'caisse-secours.db'
+
+// Create a promise that resolves when DB is ready
+dbReady = new Promise((resolve) => {
+  dbReadyResolve = resolve
+})
 
 // Generate unique ID
 export const generateId = (): string => Math.random().toString(36).substring(2) + Date.now().toString(36)
@@ -87,10 +94,23 @@ export async function initDB(): Promise<void> {
     }
 
     console.log('Database initialized successfully')
+    // Signal that database is ready
+    if (dbReadyResolve) {
+      dbReadyResolve()
+    }
   } catch (error) {
     console.error('Failed to initialize database:', error)
+    // Even if web platform, mark as ready
+    if (dbReadyResolve) {
+      dbReadyResolve()
+    }
     throw error
   }
+}
+
+// Export a function to wait for database to be ready
+export async function waitForDB(): Promise<void> {
+  return dbReady
 }
 
 function getDB(): SQLiteDBConnection | null {

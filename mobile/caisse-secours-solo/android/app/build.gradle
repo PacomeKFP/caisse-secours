@@ -1,10 +1,10 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace "com.caissesecours.mobile"
+    namespace "com.caissesecours.collecte.solo"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.caissesecours.mobile"
+        applicationId "com.caissesecours.collecte.solo"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

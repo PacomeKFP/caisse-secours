@@ -1,4 +1,4 @@
-package com.caissesecours.mobile;
+package com.caissesecours.collecte.solo;
 
 import com.getcapacitor.BridgeActivity;
 
