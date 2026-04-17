@@ -6,7 +6,7 @@ import BottomNavigation from './components/BottomNavigation'
 import Dashboard from './components/Dashboard'
 import CommissionPage from './components/CommissionPage'
 import type { Client, TabType } from './types'
-import { saveTransaction, initDB, waitForDB } from './lib/storage'
+import { saveTransaction, initDB } from './lib/storage'
 import './App.css'
 
 function App() {
@@ -24,15 +24,11 @@ function App() {
         const startTime = Date.now()
 
         await initDB()
-        console.log('[App] initDB() completed in', Date.now() - startTime, 'ms')
-
-        await waitForDB()
-        console.log('[App] Database is ready, elapsed:', Date.now() - startTime, 'ms')
+        console.log('[App] Database initialized in', Date.now() - startTime, 'ms')
 
         setDbReady(true)
       } catch (err) {
         console.error('Failed to initialize database:', err)
-        console.warn('[App] Proceeding with empty data anyway')
         setDbReady(true) // Still mark as ready to show UI with empty data
       }
     }

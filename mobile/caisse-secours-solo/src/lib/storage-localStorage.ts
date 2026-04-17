@@ -1,7 +1,7 @@
 // localStorage implementation - compatible with SQLite interface
 // Use this for development/testing or as fallback when SQLite is unavailable
 
-import type { Client, Transaction, CommissionConfig } from '../types'
+import type { Client, Transaction, CommissionConfig, Commission, CommissionPreview } from '../types'
 
 // In-memory cache (localStorage wrapper)
 const storage = typeof window !== 'undefined' ? window.localStorage : null
@@ -14,6 +14,19 @@ export async function initDB(): Promise<void> {
 
 // Generate unique ID
 export const generateId = (): string => Math.random().toString(36).substring(2) + Date.now().toString(36)
+
+// Generate matricule
+export async function generateMatricule(): Promise<string> {
+  const clients = await getClients()
+  if (clients.length === 0) return 'CLT001'
+
+  const lastClient = clients[0]  // Already sorted by creation
+  const match = lastClient.matricule.match(/\d+$/)
+  if (!match) return 'CLT001'
+
+  const nextNum = parseInt(match[0]) + 1
+  return `CLT${nextNum.toString().padStart(3, '0')}`
+}
 
 // Helper: Get items from localStorage
 function getStorageItem(key: string): any[] {
@@ -185,9 +198,78 @@ export async function getTodayStats() {
   })
 }
 
+export async function calculateClientBalances(clientId: string): Promise<{
+  soldeBrut: number
+  soldeNet: number
+  totalDepots: number
+  totalRetraits: number
+  totalCommissions: number
+}> {
+  const transactions = await getTransactions()
+  const clientTransactions = transactions.filter(t => t.clientId === clientId)
+
+  const depots = clientTransactions
+    .filter(t => t.type === 'depot')
+    .reduce((sum, t) => sum + t.montant, 0)
+
+  const retraits = clientTransactions
+    .filter(t => t.type === 'retrait' && t.sourceDestination !== 'COMMISSION_SYSTEM')
+    .reduce((sum, t) => sum + t.montant, 0)
+
+  const commissions = clientTransactions
+    .filter(t => t.sourceDestination === 'COMMISSION_SYSTEM')
+    .reduce((sum, t) => sum + t.montant, 0)
+
+  return Promise.resolve({
+    totalDepots: depots,
+    totalRetraits: retraits,
+    totalCommissions: commissions,
+    soldeBrut: depots - retraits,
+    soldeNet: depots - retraits - commissions
+  })
+}
+
+export async function getTotalClientsBalances(): Promise<{ totalBrut: number; totalNet: number }> {
+  const clients = await getClientsWithBalance()
+  return Promise.resolve({
+    totalBrut: clients.reduce((sum, c) => sum + c.soldeBrut, 0),
+    totalNet: clients.reduce((sum, c) => sum + c.soldeNet, 0),
+  })
+}
+
 export async function getTotalClientsBalance(): Promise<number> {
   const clients = await getClientsWithBalance()
   return Promise.resolve(clients.reduce((sum, client) => sum + client.solde, 0))
+}
+
+export function calculateCommission(
+  soldeBrut: number,
+  config: CommissionConfig[]
+): { commission: number; tranche: CommissionConfig | null } {
+  const sorted = [...config].sort((a, b) => a.ordre - b.ordre)
+  for (const tranche of sorted) {
+    const inRange = tranche.montantMax === null
+      ? soldeBrut >= tranche.montantMin
+      : soldeBrut >= tranche.montantMin && soldeBrut <= tranche.montantMax
+    if (inRange) return { commission: tranche.montant, tranche }
+  }
+  return { commission: 0, tranche: null }
+}
+
+export async function previewCommissions(moisAnnee: string): Promise<any> {
+  return Promise.resolve({ previews: [], alreadyCollected: false })
+}
+
+export async function collectCommissions(moisAnnee: string): Promise<{ collected: number; total: number }> {
+  return Promise.resolve({ collected: 0, total: 0 })
+}
+
+export async function getCommissions(clientId?: string, moisAnnee?: string): Promise<any[]> {
+  return Promise.resolve([])
+}
+
+export async function getTotalCommissionsThisMonth(): Promise<number> {
+  return Promise.resolve(0)
 }
 
 export async function getActiveClientsCount(): Promise<number> {
