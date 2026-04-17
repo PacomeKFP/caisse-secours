@@ -14,6 +14,7 @@ export default function CommissionPage() {
   const [editingIndex, setEditingIndex] = useState<number | null>(null)
   const [validationError, setValidationError] = useState<string>('')
   const [saveError, setSaveError] = useState<string>('')
+  const [selectedCommissionMonth, setSelectedCommissionMonth] = useState<string | null>(null)
 
   const loadCommissions = () => {
     getCommissions().then(setCommissions)
@@ -265,17 +266,42 @@ export default function CommissionPage() {
           ) : (
             Object.entries(grouped)
               .sort(([a], [b]) => b.localeCompare(a))
-              .map(([mois, items]) => (
-                <div key={mois} className="commission-month-card">
-                  <div className="commission-month-header">
-                    <span className="commission-month-label">{formatMoisAnnee(mois)}</span>
-                    <span className="commission-month-total">
-                      {items.reduce((s, c) => s + c.commission, 0).toLocaleString('fr-FR')} FCFA
-                    </span>
+              .map(([mois, items]) => {
+                const firstCommissionDate = items[0]?.createdAt || new Date().toISOString()
+                const collectionDate = new Date(firstCommissionDate).toLocaleDateString('fr-FR', {
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: '2-digit'
+                })
+
+                return (
+                  <div
+                    key={mois}
+                    className="commission-month-card"
+                    onClick={() => setSelectedCommissionMonth(mois)}
+                    style={{ cursor: 'pointer', transition: 'all 0.2s ease' }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.opacity = '0.85'
+                      e.currentTarget.style.transform = 'translateY(-2px)'
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.opacity = '1'
+                      e.currentTarget.style.transform = 'translateY(0)'
+                    }}
+                  >
+                    <div className="commission-month-header">
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.125rem' }}>
+                        <span className="commission-month-label">{formatMoisAnnee(mois)}</span>
+                        <span style={{ fontSize: '0.75rem', color: '#999' }}>Collecté le {collectionDate}</span>
+                      </div>
+                      <span className="commission-month-total">
+                        {items.reduce((s, c) => s + c.commission, 0).toLocaleString('fr-FR')} FCFA
+                      </span>
+                    </div>
+                    <p className="commission-month-detail">{items.length} client(s) · Cliquez pour plus de détails</p>
                   </div>
-                  <p className="commission-month-detail">{items.length} client(s)</p>
-                </div>
-              ))
+                )
+              })
           )}
         </div>
       )}
@@ -406,6 +432,90 @@ export default function CommissionPage() {
           onClose={() => setShowCollect(false)}
           onCollected={() => { loadCommissions(); setShowCollect(false) }}
         />
+      )}
+
+      {/* Commission details modal */}
+      {selectedCommissionMonth && (
+        <div className="modal-overlay" onClick={() => setSelectedCommissionMonth(null)}>
+          <div className="modal" onClick={e => e.stopPropagation()} style={{ maxHeight: '80vh', overflowY: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+              <h2>{formatMoisAnnee(selectedCommissionMonth)}</h2>
+              <button
+                onClick={() => setSelectedCommissionMonth(null)}
+                style={{
+                  backgroundColor: 'transparent',
+                  border: 'none',
+                  fontSize: '1.5rem',
+                  cursor: 'pointer',
+                  color: '#999'
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {commissions.filter(c => c.moisAnnee === selectedCommissionMonth).length === 0 ? (
+              <p>Aucune commission pour ce mois</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                {commissions
+                  .filter(c => c.moisAnnee === selectedCommissionMonth)
+                  .map(commission => {
+                    // Get client name from clients list
+                    return (
+                      <div
+                        key={commission.id}
+                        style={{
+                          padding: '0.75rem',
+                          backgroundColor: '#fafbfc',
+                          border: '1px solid #e5e7eb',
+                          borderRadius: '6px',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center'
+                        }}
+                      >
+                        <div>
+                          <p style={{ margin: '0 0 0.25rem 0', fontWeight: '500', fontSize: '0.95rem' }}>
+                            {commission.label}
+                          </p>
+                          <p style={{ margin: 0, fontSize: '0.8rem', color: '#666' }}>
+                            Solde brut: {commission.montantTotal.toLocaleString('fr-FR')} FCFA
+                          </p>
+                        </div>
+                        <div style={{ textAlign: 'right' }}>
+                          <p style={{ margin: 0, fontSize: '1rem', fontWeight: '600', color: '#28a745' }}>
+                            {commission.commission.toLocaleString('fr-FR')} FCFA
+                          </p>
+                          <p style={{ margin: '0.25rem 0 0 0', fontSize: '0.75rem', color: '#999' }}>
+                            Commission
+                          </p>
+                        </div>
+                      </div>
+                    )
+                  })}
+
+                <div style={{
+                  padding: '0.75rem',
+                  backgroundColor: '#f0f4f8',
+                  border: '2px solid #007AFF',
+                  borderRadius: '6px',
+                  marginTop: '0.5rem'
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontWeight: '600', color: '#333' }}>Total collecté</span>
+                    <span style={{ fontSize: '1.1rem', fontWeight: '700', color: '#007AFF' }}>
+                      {commissions
+                        .filter(c => c.moisAnnee === selectedCommissionMonth)
+                        .reduce((sum, c) => sum + c.commission, 0)
+                        .toLocaleString('fr-FR')} FCFA
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       )}
     </div>
   )
