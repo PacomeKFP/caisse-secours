@@ -25,7 +25,15 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
   }, [client.id])
 
   useEffect(() => {
-    getTransactions(client.id, filter).then(setTransactions)
+    getTransactions(client.id).then(allTransactions => {
+      if (filter === 'all') {
+        setTransactions(allTransactions)
+      } else if (filter === 'commission') {
+        setTransactions(allTransactions.filter(t => t.sourceDestination === 'COMMISSION_SYSTEM'))
+      } else {
+        setTransactions(allTransactions.filter(t => t.type === filter))
+      }
+    })
   }, [client.id, filter])
 
   const handleAddTransaction = async (transactionData: {
@@ -38,8 +46,17 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
       ...transactionData,
       clientId: client.id
     })
-    // Refresh
-    getTransactions(client.id, filter).then(setTransactions)
+    // Refresh transactions with proper filtering
+    getTransactions(client.id).then(allTransactions => {
+      if (filter === 'all') {
+        setTransactions(allTransactions)
+      } else if (filter === 'commission') {
+        setTransactions(allTransactions.filter(t => t.sourceDestination === 'COMMISSION_SYSTEM'))
+      } else {
+        setTransactions(allTransactions.filter(t => t.type === filter))
+      }
+    })
+    // Recalculate balances
     calculateClientBalances(client.id).then(b => {
       setSoldeBrut(b.soldeBrut)
       setSoldeNet(b.soldeNet)
