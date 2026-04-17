@@ -55,7 +55,7 @@ export async function generateMatricule(): Promise<string> {
   const clients = await getClients()
   if (clients.length === 0) return 'CLT001'
 
-  const lastClient = clients[0]  // Already sorted by creation
+  const lastClient = clients[clients.length - 1]  // Get the most recently created client
   const match = lastClient.matricule.match(/\d+$/)
   if (!match) return 'CLT001'
 
