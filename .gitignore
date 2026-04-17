@@ -16,19 +16,13 @@ package-lock.json  # Only at root for reference
 # ============================================================================
 # BUILD ARTIFACTS - Per-workspace
 # ============================================================================
+# Generic dist folders (all levels)
+dist/
+build/
+
 # Web app (Next.js)
 web/.next/
 web/out/
-web/dist/
-web/build/
-
-# Mobile distributed (Vite)
-mobile/caisse-secours-distributed/dist/
-mobile/caisse-secours-distributed/build/
-
-# Mobile solo (Vite)
-mobile/caisse-secours-solo/dist/
-mobile/caisse-secours-solo/build/
 
 # Electron (if used)
 /dist-electron/
