@@ -14,6 +14,7 @@ export interface Transaction {
   montant: number
   description?: string
   sourceDestination: string
+  commissionCollected?: boolean
   createdAt: string
   updatedAt: string
 }

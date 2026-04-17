@@ -1,7 +1,7 @@
 // localStorage implementation - compatible with SQLite interface
 // Use this for development/testing or as fallback when SQLite is unavailable
 
-import type { Client, Transaction, CommissionConfig, Commission, CommissionPreview } from '../types'
+import type { Client, Transaction, CommissionConfig, CommissionPreview } from '../types'
 
 // In-memory cache (localStorage wrapper)
 const storage = typeof window !== 'undefined' ? window.localStorage : null
@@ -9,7 +9,42 @@ const storage = typeof window !== 'undefined' ? window.localStorage : null
 // Initialize (no-op for localStorage, but kept for API compatibility)
 export async function initDB(): Promise<void> {
   console.log('localStorage initialized')
-  // localStorage is always available, nothing to init
+
+  // Initialize default commission config if not already set
+  const existingConfig = getStorageItem('commissionConfig')
+  if (!existingConfig || existingConfig.length === 0) {
+    const defaultCommissionConfig: CommissionConfig[] = [
+      {
+        id: generateId(),
+        montantMin: 0,
+        montantMax: 50000,
+        montant: 500,
+        ordre: 1
+      },
+      {
+        id: generateId(),
+        montantMin: 50001,
+        montantMax: 100000,
+        montant: 1000,
+        ordre: 2
+      },
+      {
+        id: generateId(),
+        montantMin: 100001,
+        montantMax: 500000,
+        montant: 2500,
+        ordre: 3
+      },
+      {
+        id: generateId(),
+        montantMin: 500001,
+        montantMax: null,
+        montant: 5000,
+        ordre: 4
+      }
+    ]
+    setStorageItem('commissionConfig', defaultCommissionConfig)
+  }
 }
 
 // Generate unique ID
@@ -129,10 +164,11 @@ export async function getTransactions(clientId?: string): Promise<Transaction[]>
   return Promise.resolve(transactions)
 }
 
-export async function saveTransaction(transaction: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>): Promise<Transaction> {
+export async function saveTransaction(transaction: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt' | 'commissionCollected'>): Promise<Transaction> {
   const newTransaction: Transaction = {
     ...transaction,
     id: generateId(),
+    commissionCollected: false,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
   }
@@ -157,13 +193,16 @@ export async function calculateClientBalance(clientId: string): Promise<number> 
   return Promise.resolve(depots - retraits)
 }
 
-export async function getClientsWithBalance(): Promise<(Client & { solde: number })[]> {
+export async function getClientsWithBalance(): Promise<ClientWithBalance[]> {
   const clients = await getClients()
   const clientsWithBalance = await Promise.all(
-    clients.map(async (client) => ({
-      ...client,
-      solde: await calculateClientBalance(client.id)
-    }))
+    clients.map(async (client) => {
+      const balances = await calculateClientBalances(client.id)
+      return {
+        ...client,
+        ...balances
+      }
+    })
   )
   return Promise.resolve(clientsWithBalance)
 }
@@ -239,7 +278,7 @@ export async function getTotalClientsBalances(): Promise<{ totalBrut: number; to
 
 export async function getTotalClientsBalance(): Promise<number> {
   const clients = await getClientsWithBalance()
-  return Promise.resolve(clients.reduce((sum, client) => sum + client.solde, 0))
+  return Promise.resolve(clients.reduce((sum, client) => sum + client.soldeBrut, 0))
 }
 
 export function calculateCommission(
@@ -256,12 +295,69 @@ export function calculateCommission(
   return { commission: 0, tranche: null }
 }
 
-export async function previewCommissions(moisAnnee: string): Promise<any> {
-  return Promise.resolve({ previews: [], alreadyCollected: false })
+export async function previewCommissions(moisAnnee: string): Promise<{ previews: CommissionPreview[]; alreadyCollected: boolean }> {
+  const clients = await getClients()
+  const config = await getCommissionConfig()
+  const transactions = await getTransactions()
+
+  // Vérifier si les commissions ont déjà été prélevées pour ce mois
+  const alreadyCollected = transactions.some(
+    t => t.sourceDestination === 'COMMISSION_SYSTEM' && t.createdAt.startsWith(moisAnnee)
+  )
+
+  if (alreadyCollected) {
+    return Promise.resolve({ previews: [], alreadyCollected: true })
+  }
+
+  const previews: CommissionPreview[] = []
+
+  for (const client of clients) {
+    const balances = await calculateClientBalances(client.id)
+
+    // Seulement calculer commission si solde brut > 0
+    if (balances.soldeBrut > 0) {
+      const { commission, tranche } = calculateCommission(balances.soldeBrut, config)
+
+      if (commission > 0 && tranche) {
+        previews.push({
+          client,
+          soldeBrut: balances.soldeBrut,
+          commission: commission,
+          tranche: tranche
+        })
+      }
+    }
+  }
+
+  return Promise.resolve({ previews, alreadyCollected: false })
 }
 
 export async function collectCommissions(moisAnnee: string): Promise<{ collected: number; total: number }> {
-  return Promise.resolve({ collected: 0, total: 0 })
+  const preview = await previewCommissions(moisAnnee)
+
+  if (preview.alreadyCollected) {
+    return Promise.resolve({ collected: 0, total: 0 })
+  }
+
+  let totalCollected = 0
+
+  for (const item of preview.previews) {
+    // Créer une transaction de retrait avec sourceDestination: COMMISSION_SYSTEM
+    await saveTransaction({
+      clientId: item.client.id,
+      type: 'retrait',
+      montant: item.commission,
+      sourceDestination: 'COMMISSION_SYSTEM',
+      description: `Prélèvement commission - ${moisAnnee}`
+    })
+
+    totalCollected += item.commission
+  }
+
+  return Promise.resolve({
+    collected: preview.previews.length,
+    total: totalCollected
+  })
 }
 
 export async function getCommissions(clientId?: string, moisAnnee?: string): Promise<any[]> {
