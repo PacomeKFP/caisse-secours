@@ -104,12 +104,12 @@ function ClientCard({ client, onSelect, onAddTransaction }: ClientCardProps) {
         </div>
 
         <div className="solde-container">
-          <span className={`solde-brut ${isPositive ? '' : 'negative'}`}>
-            {client.soldeBrut.toLocaleString('fr-FR')} FCFA
+          <span className={`solde-net ${client.soldeNet >= 0 ? '' : 'negative'}`}>
+            {client.soldeNet.toLocaleString('fr-FR')} FCFA
           </span>
           {client.totalCommissions > 0 && (
-            <span className="solde-net">
-              Net : {client.soldeNet.toLocaleString('fr-FR')} FCFA
+            <span className="solde-brut">
+              Brut : {client.soldeBrut.toLocaleString('fr-FR')} FCFA
             </span>
           )}
         </div>

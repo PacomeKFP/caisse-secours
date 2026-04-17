@@ -960,7 +960,7 @@ body {
   gap: 0.25rem;
 }
 
-.solde-brut {
+.solde-net {
   font-size: 0.9rem;
   font-weight: 700;
   color: #28a745;
@@ -971,13 +971,13 @@ body {
   white-space: nowrap;
 }
 
-.solde-brut.negative {
+.solde-net.negative {
   color: #dc3545;
   background: #f8d7da;
   border-color: #f5c6cb;
 }
 
-.solde-net {
+.solde-brut {
   font-size: 0.8rem;
   color: #6c757d;
   white-space: nowrap;
