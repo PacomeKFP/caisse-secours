@@ -1,7 +1,7 @@
 // localStorage implementation - compatible with SQLite interface
 // Use this for development/testing or as fallback when SQLite is unavailable
 
-import type { Client, Transaction, CommissionConfig, CommissionPreview } from '../types'
+import type { Client, Transaction, CommissionConfig, CommissionPreview, Commission } from '../types'
 
 // In-memory cache (localStorage wrapper)
 const storage = typeof window !== 'undefined' ? window.localStorage : null
@@ -360,12 +360,45 @@ export async function collectCommissions(moisAnnee: string): Promise<{ collected
   })
 }
 
-export async function getCommissions(clientId?: string, moisAnnee?: string): Promise<any[]> {
-  return Promise.resolve([])
+export async function getCommissions(clientId?: string, moisAnnee?: string): Promise<Commission[]> {
+  const transactions = await getTransactions()
+
+  // Filter for commission transactions (marked with COMMISSION_SYSTEM source)
+  let commissionTransactions = transactions.filter(
+    t => t.sourceDestination === 'COMMISSION_SYSTEM'
+  )
+
+  // Filter by clientId if provided
+  if (clientId) {
+    commissionTransactions = commissionTransactions.filter(t => t.clientId === clientId)
+  }
+
+  // Filter by moisAnnee if provided
+  if (moisAnnee) {
+    commissionTransactions = commissionTransactions.filter(t => t.createdAt.startsWith(moisAnnee))
+  }
+
+  // Convert transactions to Commission objects
+  const commissions = commissionTransactions.map(t => ({
+    id: t.id,
+    clientId: t.clientId,
+    montantTotal: 0, // We don't have the original balance, approximate with commission amount
+    commission: t.montant,
+    label: t.description || `Commission ${t.createdAt.substring(0, 7)}`,
+    type: 'mensuelle',
+    moisAnnee: t.createdAt.substring(0, 7),
+    createdAt: t.createdAt,
+    updatedAt: t.updatedAt
+  }))
+
+  return Promise.resolve(commissions)
 }
 
 export async function getTotalCommissionsThisMonth(): Promise<number> {
-  return Promise.resolve(0)
+  const currentMonth = new Date().toISOString().substring(0, 7) // YYYY-MM
+  const commissions = await getCommissions(undefined, currentMonth)
+  const total = commissions.reduce((sum, c) => sum + c.commission, 0)
+  return Promise.resolve(total)
 }
 
 export async function getActiveClientsCount(): Promise<number> {
