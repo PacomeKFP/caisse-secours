@@ -93,8 +93,7 @@ export async function initDB(): Promise<void> {
   }
 }
 
-function getDB(): SQLiteDBConnection {
-  if (!db) throw new Error('Database not initialized')
+function getDB(): SQLiteDBConnection | null {
   return db
 }
 
@@ -153,20 +152,27 @@ function rowToCommission(row: any): Commission {
 // GENERATE MATRICULE
 export async function generateMatricule(): Promise<string> {
   const db = getDB()
-  const result = await db.query(
-    'SELECT matricule FROM clients ORDER BY created_at DESC LIMIT 1'
-  )
-  if (!result.values || result.values.length === 0) return 'CLT001'
-  const lastMatricule = (result.values[0].matricule ?? result.values[0][0]) as string
-  const match = lastMatricule.match(/\d+$/)
-  if (!match) return 'CLT001'
-  const nextNum = parseInt(match[0]) + 1
-  return `CLT${nextNum.toString().padStart(3, '0')}`
+  if (!db) return 'CLT001' // Database not available (web platform)
+  try {
+    const result = await db.query(
+      'SELECT matricule FROM clients ORDER BY created_at DESC LIMIT 1'
+    )
+    if (!result.values || result.values.length === 0) return 'CLT001'
+    const lastMatricule = (result.values[0].matricule ?? result.values[0][0]) as string
+    const match = lastMatricule.match(/\d+$/)
+    if (!match) return 'CLT001'
+    const nextNum = parseInt(match[0]) + 1
+    return `CLT${nextNum.toString().padStart(3, '0')}`
+  } catch (error) {
+    console.error('Error generating matricule:', error)
+    return 'CLT001'
+  }
 }
 
 // CLIENTS
 export async function getClients(): Promise<Client[]> {
   const db = getDB()
+  if (!db) return [] // Database not available (web platform)
   try {
     const result = await db.query('SELECT * FROM clients ORDER BY created_at DESC')
     return (result.values || []).map(rowToClient)
@@ -178,6 +184,7 @@ export async function getClients(): Promise<Client[]> {
 
 export async function saveClient(client: Omit<Client, 'id' | 'createdAt' | 'updatedAt'>): Promise<Client> {
   const db = getDB()
+  if (!db) throw new Error('Database not initialized') // Cannot save on web platform
   try {
     const newClient: Client = {
       ...client,
@@ -208,6 +215,7 @@ export async function importClients(clientsData: Array<{
   updatedAt?: string
 }>): Promise<{ imported: number; skipped: number; errors: string[] }> {
   const db = getDB()
+  if (!db) return { imported: 0, skipped: 0, errors: ['Database not initialized'] } // Cannot import on web platform
 
   let imported = 0
   let skipped = 0
@@ -264,6 +272,7 @@ export async function calculateClientBalances(clientId: string): Promise<{
   totalCommissions: number
 }> {
   const db = getDB()
+  if (!db) return { totalDepots: 0, totalRetraits: 0, totalCommissions: 0, soldeBrut: 0, soldeNet: 0 } // Database not available (web platform)
 
   const depots = await db.query(
     `SELECT COALESCE(SUM(montant), 0) as total FROM transactions WHERE client_id = ? AND type = 'depot'`,
@@ -313,6 +322,7 @@ export async function getTransactions(
   filter?: 'all' | 'depot' | 'retrait' | 'commission'
 ): Promise<Transaction[]> {
   const db = getDB()
+  if (!db) return [] // Database not available (web platform)
   try {
     let query = 'SELECT * FROM transactions WHERE 1=1'
     const params: any[] = []
@@ -341,6 +351,7 @@ export async function getTransactions(
 
 export async function saveTransaction(transaction: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>): Promise<Transaction> {
   const db = getDB()
+  if (!db) throw new Error('Database not initialized') // Cannot save on web platform
   try {
     const newTransaction: Transaction = {
       ...transaction,
@@ -374,6 +385,7 @@ export async function saveTransaction(transaction: Omit<Transaction, 'id' | 'cre
 // COMMISSION CONFIG
 export async function getCommissionConfig(): Promise<CommissionConfig[]> {
   const db = getDB()
+  if (!db) return [] // Database not available (web platform)
   try {
     const result = await db.query('SELECT * FROM commission_config ORDER BY ordre ASC')
     return (result.values || []).map(rowToCommissionConfig)
@@ -385,6 +397,7 @@ export async function getCommissionConfig(): Promise<CommissionConfig[]> {
 
 export async function saveCommissionConfig(config: CommissionConfig[]): Promise<void> {
   const db = getDB()
+  if (!db) throw new Error('Database not initialized') // Cannot save on web platform
   try {
     await db.run('DELETE FROM commission_config')
     for (const c of config) {
@@ -419,38 +432,47 @@ export async function previewCommissions(moisAnnee: string): Promise<{
   alreadyCollected: boolean
 }> {
   const db = getDB()
-  const existing = await db.query(
-    'SELECT COUNT(*) as count FROM commissions WHERE mois_annee = ?',
-    [moisAnnee]
-  )
-  const existingCount = Number(existing.values?.[0]?.count ?? existing.values?.[0]?.[0] ?? 0)
-  const alreadyCollected = existingCount > 0
-  if (alreadyCollected) return { previews: [], alreadyCollected: true }
+  if (!db) return { previews: [], alreadyCollected: false } // Database not available (web platform)
 
-  const config = await getCommissionConfig()
-  const clients = await getClientsWithBalance()
-  const previews: CommissionPreview[] = []
+  try {
+    const existing = await db.query(
+      'SELECT COUNT(*) as count FROM commissions WHERE mois_annee = ?',
+      [moisAnnee]
+    )
+    const existingCount = Number(existing.values?.[0]?.count ?? existing.values?.[0]?.[0] ?? 0)
+    const alreadyCollected = existingCount > 0
+    if (alreadyCollected) return { previews: [], alreadyCollected: true }
 
-  for (const client of clients) {
-    if (client.soldeBrut <= 0) continue
-    const { commission, tranche } = calculateCommission(client.soldeBrut, config)
-    if (commission > 0 && tranche) {
-      previews.push({ client, soldeBrut: client.soldeBrut, commission, tranche })
+    const config = await getCommissionConfig()
+    const clients = await getClientsWithBalance()
+    const previews: CommissionPreview[] = []
+
+    for (const client of clients) {
+      if (client.soldeBrut <= 0) continue
+      const { commission, tranche } = calculateCommission(client.soldeBrut, config)
+      if (commission > 0 && tranche) {
+        previews.push({ client, soldeBrut: client.soldeBrut, commission, tranche })
+      }
     }
-  }
 
-  return { previews, alreadyCollected: false }
+    return { previews, alreadyCollected: false }
+  } catch (error) {
+    console.error('Error previewing commissions:', error)
+    return { previews: [], alreadyCollected: false }
+  }
 }
 
 export async function collectCommissions(moisAnnee: string): Promise<{
   collected: number
   total: number
 }> {
+  const db = getDB()
+  if (!db) throw new Error('Database not initialized') // Cannot collect on web platform
+
   const { previews, alreadyCollected } = await previewCommissions(moisAnnee)
   if (alreadyCollected) throw new Error(`Commissions déjà collectées pour ${moisAnnee}`)
   if (previews.length === 0) return { collected: 0, total: 0 }
 
-  const db = getDB()
   const now = new Date().toISOString()
   const [year, month] = moisAnnee.split('-')
   const monthNames = ['Janvier','Février','Mars','Avril','Mai','Juin',
@@ -489,6 +511,7 @@ export async function getCommissions(
   moisAnnee?: string
 ): Promise<Commission[]> {
   const db = getDB()
+  if (!db) return [] // Database not available (web platform)
   try {
     let query = 'SELECT * FROM commissions WHERE 1=1'
     const params: any[] = []
@@ -506,6 +529,7 @@ export async function getCommissions(
 // DASHBOARD STATS
 export async function getTodayStats() {
   const db = getDB()
+  if (!db) return { totalCollected: 0, totalTransactions: 0, todayTransactions: [] } // Database not available (web platform)
   try {
     const today = new Date().toISOString().split('T')[0]
     const result = await db.query(
@@ -550,6 +574,7 @@ export async function getTotalClientsBalance(): Promise<number> {
 
 export async function getActiveClientsCount(): Promise<number> {
   const db = getDB()
+  if (!db) return 0 // Database not available (web platform)
   try {
     const thirtyDaysAgo = new Date()
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
@@ -570,6 +595,7 @@ export async function getActiveClientsCount(): Promise<number> {
 
 export async function getTotalCommissionsThisMonth(): Promise<number> {
   const db = getDB()
+  if (!db) return 0 // Database not available (web platform)
   try {
     const now = new Date()
     const moisAnnee = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
@@ -579,6 +605,7 @@ export async function getTotalCommissionsThisMonth(): Promise<number> {
     )
     return Number(result.values?.[0]?.total ?? 0)
   } catch (error) {
+    console.error('Error getting total commissions this month:', error)
     return 0
   }
 }
