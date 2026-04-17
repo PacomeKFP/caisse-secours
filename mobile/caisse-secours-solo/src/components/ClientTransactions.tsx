@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Trash2, Edit2 } from 'lucide-react'
 import type { Client, Transaction } from '../types'
-import { getTransactions, saveTransaction, calculateClientBalances } from '../lib/storage'
+import { getTransactions, saveTransaction, calculateClientBalances, updateTransaction, deleteTransaction } from '../lib/storage'
 import AddTransactionModal from './AddTransactionModal'
 
 interface ClientTransactionsProps {
@@ -17,8 +17,9 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
   const [showAddModal, setShowAddModal] = useState(false)
   const [soldeBrut, setSoldeBrut] = useState(0)
   const [soldeNet, setSoldeNet] = useState(0)
-  const [editingTransactionId, setEditingTransactionId] = useState<string | null>(null)
+  const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
   const [deletingTransactionId, setDeletingTransactionId] = useState<string | null>(null)
+  const [error, setError] = useState<string>('')
 
   useEffect(() => {
     calculateClientBalances(client.id).then(b => {
@@ -67,24 +68,76 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
     setShowAddModal(false)
   }
 
+  const handleEditTransaction = (transaction: Transaction) => {
+    setEditingTransaction(transaction)
+    setError('')
+  }
+
+  const handleSaveEditedTransaction = async (updatedData: {
+    type: 'depot' | 'retrait'
+    montant: number
+    description?: string
+    sourceDestination: string
+  }) => {
+    if (!editingTransaction) return
+
+    try {
+      setError('')
+      await updateTransaction(editingTransaction.id, {
+        type: updatedData.type,
+        montant: updatedData.montant,
+        description: updatedData.description,
+        sourceDestination: updatedData.sourceDestination
+      })
+
+      // Refresh transactions and balances
+      getTransactions(client.id).then(allTransactions => {
+        if (filter === 'all') {
+          setTransactions(allTransactions)
+        } else if (filter === 'commission') {
+          setTransactions(allTransactions.filter(t => t.sourceDestination === 'COMMISSION_SYSTEM'))
+        } else {
+          setTransactions(allTransactions.filter(t => t.type === filter))
+        }
+      })
+
+      calculateClientBalances(client.id).then(b => {
+        setSoldeBrut(b.soldeBrut)
+        setSoldeNet(b.soldeNet)
+      })
+
+      setEditingTransaction(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erreur lors de la modification')
+    }
+  }
+
   const handleDeleteTransaction = async (transactionId: string) => {
-    // Get all transactions and filter out the one to delete
-    const allTransactions = await getTransactions(client.id)
-    const updatedTransactions = allTransactions.filter(t => t.id !== transactionId)
+    try {
+      setError('')
+      await deleteTransaction(transactionId)
 
-    // For now, we'll need to implement a proper delete in storage
-    // As a workaround, we can mark it as deleted by filtering
-    // TODO: Implement proper transaction deletion in storage layer
+      // Refresh transactions and balances
+      getTransactions(client.id).then(allTransactions => {
+        if (filter === 'all') {
+          setTransactions(allTransactions)
+        } else if (filter === 'commission') {
+          setTransactions(allTransactions.filter(t => t.sourceDestination === 'COMMISSION_SYSTEM'))
+        } else {
+          setTransactions(allTransactions.filter(t => t.type === filter))
+        }
+      })
 
-    // Refresh the list
-    setTransactions(updatedTransactions)
-    setDeletingTransactionId(null)
+      calculateClientBalances(client.id).then(b => {
+        setSoldeBrut(b.soldeBrut)
+        setSoldeNet(b.soldeNet)
+      })
 
-    // Recalculate balances
-    calculateClientBalances(client.id).then(b => {
-      setSoldeBrut(b.soldeBrut)
-      setSoldeNet(b.soldeNet)
-    })
+      setDeletingTransactionId(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erreur lors de la suppression')
+      setDeletingTransactionId(null)
+    }
   }
 
   const formatAmount = (amount: number, type: 'depot' | 'retrait') => {
@@ -129,6 +182,20 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
       </div>
 
       <div className="content">
+        {error && (
+          <div style={{
+            padding: '0.75rem',
+            marginBottom: '1rem',
+            backgroundColor: '#fee2e2',
+            color: '#c00',
+            borderRadius: '6px',
+            border: '1px solid #fca5a5',
+            fontSize: '0.9rem'
+          }}>
+            ⚠️ {error}
+          </div>
+        )}
+
         <div className="filter-pills">
           {filters.map(f => (
             <button
@@ -222,7 +289,7 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
                   ) : (
                     <div style={{ display: 'flex', gap: '0.5rem', flexShrink: 0 }}>
                       <button
-                        onClick={() => {/* TODO: Implement edit handler */}}
+                        onClick={() => handleEditTransaction(transaction)}
                         title="Modifier"
                         style={{
                           padding: '0.4rem',
@@ -287,6 +354,15 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
           clientName={client.nom}
           onSave={handleAddTransaction}
           onClose={() => setShowAddModal(false)}
+        />
+      )}
+
+      {editingTransaction && (
+        <AddTransactionModal
+          clientName={client.nom}
+          onSave={handleSaveEditedTransaction}
+          onClose={() => setEditingTransaction(null)}
+          editingTransaction={editingTransaction}
         />
       )}
     </>

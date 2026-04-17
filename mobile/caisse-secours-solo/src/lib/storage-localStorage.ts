@@ -180,6 +180,68 @@ export async function saveTransaction(transaction: Omit<Transaction, 'id' | 'cre
   return Promise.resolve(newTransaction)
 }
 
+// Check if a month has had commissions collected
+export async function isMonthCommissionsCollected(moisAnnee: string): Promise<boolean> {
+  const commissions = await getCommissions(undefined, moisAnnee)
+  return commissions.length > 0
+}
+
+// Update an existing transaction
+export async function updateTransaction(transactionId: string, updates: Partial<Omit<Transaction, 'id' | 'createdAt'>>): Promise<Transaction | null> {
+  const transactions = await getTransactions()
+  const index = transactions.findIndex(t => t.id === transactionId)
+
+  if (index === -1) {
+    return Promise.resolve(null)
+  }
+
+  const transaction = transactions[index]
+
+  // Check if commission was collected for this month
+  const moisAnnee = transaction.createdAt.substring(0, 7)
+  const commissionCollected = await isMonthCommissionsCollected(moisAnnee)
+
+  if (commissionCollected) {
+    throw new Error('Impossible de modifier une transaction pour laquelle la commission a déjà été prélevée')
+  }
+
+  const updated: Transaction = {
+    ...transaction,
+    ...updates,
+    updatedAt: new Date().toISOString()
+  }
+
+  transactions[index] = updated
+  setStorageItem('transactions', transactions)
+
+  return Promise.resolve(updated)
+}
+
+// Delete a transaction
+export async function deleteTransaction(transactionId: string): Promise<boolean> {
+  const transactions = await getTransactions()
+  const index = transactions.findIndex(t => t.id === transactionId)
+
+  if (index === -1) {
+    return Promise.resolve(false)
+  }
+
+  const transaction = transactions[index]
+
+  // Check if commission was collected for this month
+  const moisAnnee = transaction.createdAt.substring(0, 7)
+  const commissionCollected = await isMonthCommissionsCollected(moisAnnee)
+
+  if (commissionCollected) {
+    throw new Error('Impossible de supprimer une transaction pour laquelle la commission a déjà été prélevée')
+  }
+
+  transactions.splice(index, 1)
+  setStorageItem('transactions', transactions)
+
+  return Promise.resolve(true)
+}
+
 // CALCULATE BALANCE
 export async function calculateClientBalance(clientId: string): Promise<number> {
   const transactions = await getTransactions(clientId)

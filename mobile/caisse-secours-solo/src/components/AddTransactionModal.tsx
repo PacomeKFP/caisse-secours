@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { Transaction } from '../types'
 
 interface AddTransactionModalProps {
   clientName: string
@@ -9,13 +10,15 @@ interface AddTransactionModalProps {
     sourceDestination: string
   }) => void
   onClose: () => void
+  editingTransaction?: Transaction | null
 }
 
-export default function AddTransactionModal({ clientName, onSave, onClose }: AddTransactionModalProps) {
-  const [type, setType] = useState<'depot' | 'retrait'>('depot')
-  const [montant, setMontant] = useState('')
-  const [description, setDescription] = useState('')
-  const [sourceDestination, setSourceDestination] = useState('Recette journalière')
+export default function AddTransactionModal({ clientName, onSave, onClose, editingTransaction }: AddTransactionModalProps) {
+  const isEditing = !!editingTransaction
+  const [type, setType] = useState<'depot' | 'retrait'>(editingTransaction?.type || 'depot')
+  const [montant, setMontant] = useState(editingTransaction?.montant.toString() || '')
+  const [description, setDescription] = useState(editingTransaction?.description || '')
+  const [sourceDestination, setSourceDestination] = useState(editingTransaction?.sourceDestination || 'Recette journalière')
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -39,7 +42,7 @@ export default function AddTransactionModal({ clientName, onSave, onClose }: Add
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={e => e.stopPropagation()}>
-        <h2>Nouvelle transaction</h2>
+        <h2>{isEditing ? 'Modifier la transaction' : 'Nouvelle transaction'}</h2>
         <p style={{ color: '#86868b', marginBottom: '1rem' }}>Client: {clientName}</p>
         
         <form onSubmit={handleSubmit}>
@@ -89,7 +92,7 @@ export default function AddTransactionModal({ clientName, onSave, onClose }: Add
               Annuler
             </button>
             <button type="submit" className="btn">
-              Enregistrer
+              {isEditing ? 'Mettre à jour' : 'Enregistrer'}
             </button>
           </div>
         </form>
