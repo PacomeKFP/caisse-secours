@@ -40,19 +40,24 @@ function App() {
     setShowTransactionModal(true)
   }
 
-  const handleSaveTransaction = (transactionData: {
+  const handleSaveTransaction = async (transactionData: {
     type: 'depot' | 'retrait'
     montant: number
     description?: string
     sourceDestination: string
   }) => {
     if (transactionClient) {
-      saveTransaction({
-        ...transactionData,
-        clientId: transactionClient.id
-      })
-      setShowTransactionModal(false)
-      setTransactionClient(null)
+      try {
+        await saveTransaction({
+          ...transactionData,
+          clientId: transactionClient.id
+        })
+        setShowTransactionModal(false)
+        setTransactionClient(null)
+      } catch (error) {
+        console.error('Failed to save transaction:', error)
+        // toast.error already called in storage layer
+      }
     }
   }
 

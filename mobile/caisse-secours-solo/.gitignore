@@ -82,6 +82,10 @@ node_gyp_logs/
 .seed
 .pid.lock
 
+# Generated icons (from generate-icons.js)
+android/app/src/main/res/mipmap-*/ic_launcher.png
+android/app/src/main/res/mipmap-staging-*/ic_launcher.png
+
 # Reports & exports (local only)
 reports/
 exports/

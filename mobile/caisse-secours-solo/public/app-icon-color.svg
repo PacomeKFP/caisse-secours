@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Background -->
+  <rect width="512" height="512" fill="#F59E0B" rx="60"/>
+
+  <!-- Book icon -->
+  <g transform="translate(120, 120)">
+    <!-- Left page -->
+    <path d="M 40 20 L 40 200 Q 40 210 50 210 L 140 210 L 140 20 Z" fill="#10B981" opacity="0.8"/>
+
+    <!-- Right page -->
+    <path d="M 150 20 L 150 210 Q 150 220 140 210 L 140 20 Z" fill="#34D399"/>
+
+    <!-- Book spine/binding -->
+    <rect x="135" y="15" width="20" height="200" fill="#059669"/>
+
+    <!-- Text lines on left page -->
+    <rect x="55" y="45" width="65" height="4" fill="#FFFFFF" opacity="0.7"/>
+    <rect x="55" y="60" width="65" height="3" fill="#FFFFFF" opacity="0.5"/>
+    <rect x="55" y="75" width="65" height="3" fill="#FFFFFF" opacity="0.5"/>
+
+    <!-- Dollar sign on right page -->
+    <text x="155" y="120" font-family="Arial, sans-serif" font-size="60" font-weight="bold" fill="#FFFFFF" text-anchor="middle">$</text>
+
+    <!-- Chart lines on right page -->
+    <line x1="155" y1="150" x2="165" y2="145" stroke="#FFFFFF" stroke-width="2"/>
+    <line x1="165" y1="145" x2="175" y2="155" stroke="#FFFFFF" stroke-width="2"/>
+    <line x1="175" y1="155" x2="185" y2="140" stroke="#FFFFFF" stroke-width="2"/>
+  </g>
+
+  <!-- Decorative elements -->
+  <g opacity="0.3">
+    <circle cx="80" cy="80" r="15" fill="#FFFFFF"/>
+    <circle cx="430" cy="430" r="20" fill="#FFFFFF"/>
+  </g>
+</svg>
