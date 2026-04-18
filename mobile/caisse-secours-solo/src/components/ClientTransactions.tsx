@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { toast } from 'sonner'
 import { Trash2, Edit2, ArrowUpDown } from 'lucide-react'
 import type { Client, Transaction } from '../types'
 import { getTransactions, saveTransaction, calculateClientBalances, updateTransaction, deleteTransaction } from '../lib/storage'
@@ -41,24 +42,32 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
   }
 
   useEffect(() => {
-    calculateClientBalances(client.id).then(b => {
-      setSoldeBrut(b.soldeBrut)
-      setSoldeNet(b.soldeNet)
-    })
+    calculateClientBalances(client.id)
+      .then(b => {
+        setSoldeBrut(b.soldeBrut)
+        setSoldeNet(b.soldeNet)
+      })
+      .catch(err => {
+        console.error('Failed to calculate balances:', err)
+      })
   }, [client.id])
 
   useEffect(() => {
-    getTransactions(client.id).then(allTransactions => {
-      let filtered = allTransactions
-      if (filter === 'all') {
-        filtered = allTransactions
-      } else if (filter === 'commission') {
-        filtered = allTransactions.filter(t => t.sourceDestination === 'COMMISSION_SYSTEM')
-      } else {
-        filtered = allTransactions.filter(t => t.type === filter)
-      }
-      setTransactions(sortTransactions(filtered, sort))
-    })
+    getTransactions(client.id)
+      .then(allTransactions => {
+        let filtered = allTransactions
+        if (filter === 'all') {
+          filtered = allTransactions
+        } else if (filter === 'commission') {
+          filtered = allTransactions.filter(t => t.sourceDestination === 'COMMISSION_SYSTEM')
+        } else {
+          filtered = allTransactions.filter(t => t.type === filter)
+        }
+        setTransactions(sortTransactions(filtered, sort))
+      })
+      .catch(err => {
+        console.error('Failed to load transactions:', err)
+      })
   }, [client.id, filter, sort])
 
   const handleAddTransaction = async (transactionData: {
@@ -67,28 +76,46 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
     description?: string
     sourceDestination: string
   }) => {
-    const newTransaction = await saveTransaction({
-      ...transactionData,
-      clientId: client.id
-    })
-    // Refresh transactions with proper filtering and sorting
-    getTransactions(client.id).then(allTransactions => {
-      let filtered = allTransactions
-      if (filter === 'all') {
-        filtered = allTransactions
-      } else if (filter === 'commission') {
-        filtered = allTransactions.filter(t => t.sourceDestination === 'COMMISSION_SYSTEM')
-      } else {
-        filtered = allTransactions.filter(t => t.type === filter)
-      }
-      setTransactions(sortTransactions(filtered, sort))
-    })
-    // Recalculate balances
-    calculateClientBalances(client.id).then(b => {
-      setSoldeBrut(b.soldeBrut)
-      setSoldeNet(b.soldeNet)
-    })
-    setShowAddModal(false)
+    try {
+      setError('')
+      const newTransaction = await saveTransaction({
+        ...transactionData,
+        clientId: client.id
+      })
+
+      // Refresh transactions with proper filtering and sorting
+      getTransactions(client.id)
+        .then(allTransactions => {
+          let filtered = allTransactions
+          if (filter === 'all') {
+            filtered = allTransactions
+          } else if (filter === 'commission') {
+            filtered = allTransactions.filter(t => t.sourceDestination === 'COMMISSION_SYSTEM')
+          } else {
+            filtered = allTransactions.filter(t => t.type === filter)
+          }
+          setTransactions(sortTransactions(filtered, sort))
+        })
+        .catch(err => {
+          console.error('Failed to refresh transactions:', err)
+        })
+
+      // Recalculate balances
+      calculateClientBalances(client.id)
+        .then(b => {
+          setSoldeBrut(b.soldeBrut)
+          setSoldeNet(b.soldeNet)
+        })
+        .catch(err => {
+          console.error('Failed to recalculate balances:', err)
+        })
+
+      setShowAddModal(false)
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur lors de l\'ajout de la transaction'
+      setError(message)
+      console.error('Failed to add transaction:', err)
+    }
   }
 
   const handleEditTransaction = (transaction: Transaction) => {
@@ -114,26 +141,36 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
       })
 
       // Refresh transactions and balances
-      getTransactions(client.id).then(allTransactions => {
-        let filtered = allTransactions
-        if (filter === 'all') {
-          filtered = allTransactions
-        } else if (filter === 'commission') {
-          filtered = allTransactions.filter(t => t.sourceDestination === 'COMMISSION_SYSTEM')
-        } else {
-          filtered = allTransactions.filter(t => t.type === filter)
-        }
-        setTransactions(sortTransactions(filtered, sort))
-      })
+      getTransactions(client.id)
+        .then(allTransactions => {
+          let filtered = allTransactions
+          if (filter === 'all') {
+            filtered = allTransactions
+          } else if (filter === 'commission') {
+            filtered = allTransactions.filter(t => t.sourceDestination === 'COMMISSION_SYSTEM')
+          } else {
+            filtered = allTransactions.filter(t => t.type === filter)
+          }
+          setTransactions(sortTransactions(filtered, sort))
+        })
+        .catch(err => {
+          console.error('Failed to refresh transactions after edit:', err)
+        })
 
-      calculateClientBalances(client.id).then(b => {
-        setSoldeBrut(b.soldeBrut)
-        setSoldeNet(b.soldeNet)
-      })
+      calculateClientBalances(client.id)
+        .then(b => {
+          setSoldeBrut(b.soldeBrut)
+          setSoldeNet(b.soldeNet)
+        })
+        .catch(err => {
+          console.error('Failed to recalculate balances after edit:', err)
+        })
 
       setEditingTransaction(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur lors de la modification')
+      const message = err instanceof Error ? err.message : 'Erreur lors de la modification'
+      setError(message)
+      console.error('Failed to save edited transaction:', err)
     }
   }
 
@@ -143,26 +180,36 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
       await deleteTransaction(transactionId)
 
       // Refresh transactions and balances
-      getTransactions(client.id).then(allTransactions => {
-        let filtered = allTransactions
-        if (filter === 'all') {
-          filtered = allTransactions
-        } else if (filter === 'commission') {
-          filtered = allTransactions.filter(t => t.sourceDestination === 'COMMISSION_SYSTEM')
-        } else {
-          filtered = allTransactions.filter(t => t.type === filter)
-        }
-        setTransactions(sortTransactions(filtered, sort))
-      })
+      getTransactions(client.id)
+        .then(allTransactions => {
+          let filtered = allTransactions
+          if (filter === 'all') {
+            filtered = allTransactions
+          } else if (filter === 'commission') {
+            filtered = allTransactions.filter(t => t.sourceDestination === 'COMMISSION_SYSTEM')
+          } else {
+            filtered = allTransactions.filter(t => t.type === filter)
+          }
+          setTransactions(sortTransactions(filtered, sort))
+        })
+        .catch(err => {
+          console.error('Failed to refresh transactions after delete:', err)
+        })
 
-      calculateClientBalances(client.id).then(b => {
-        setSoldeBrut(b.soldeBrut)
-        setSoldeNet(b.soldeNet)
-      })
+      calculateClientBalances(client.id)
+        .then(b => {
+          setSoldeBrut(b.soldeBrut)
+          setSoldeNet(b.soldeNet)
+        })
+        .catch(err => {
+          console.error('Failed to recalculate balances after delete:', err)
+        })
 
       setDeletingTransactionId(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur lors de la suppression')
+      const message = err instanceof Error ? err.message : 'Erreur lors de la suppression'
+      setError(message)
+      console.error('Failed to delete transaction:', err)
       setDeletingTransactionId(null)
     }
   }

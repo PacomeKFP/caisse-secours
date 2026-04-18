@@ -19,16 +19,20 @@ export default function Dashboard() {
       getTotalClientsBalances(),
       getActiveClientsCount(),
       getTotalCommissionsThisMonth(),
-    ]).then(([todayStats, balances, activeClients, totalCommissionsThisMonth]) => {
-      setStats({
-        totalCollected: todayStats.totalCollected,
-        totalTransactions: todayStats.totalTransactions,
-        totalBrut: balances.totalBrut,
-        totalNet: balances.totalNet,
-        activeClients,
-        totalCommissionsThisMonth,
+    ])
+      .then(([todayStats, balances, activeClients, totalCommissionsThisMonth]) => {
+        setStats({
+          totalCollected: todayStats.totalCollected,
+          totalTransactions: todayStats.totalTransactions,
+          totalBrut: balances.totalBrut,
+          totalNet: balances.totalNet,
+          activeClients,
+          totalCommissionsThisMonth,
+        })
       })
-    })
+      .catch(err => {
+        console.error('Failed to load dashboard stats:', err)
+      })
   }, [])
 
   const formatCurrency = (amount: number) => {

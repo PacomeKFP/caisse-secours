@@ -18,9 +18,13 @@ export default function ExportModal({ onExport, onClose, lastExportDate }: Expor
   const [previewCount, setPreviewCount] = useState(0)
 
   useEffect(() => {
-    getTransactionsForExport().then(data => {
-      setPreviewCount(data.transactions.length)
-    })
+    getTransactionsForExport()
+      .then(data => {
+        setPreviewCount(data.transactions.length)
+      })
+      .catch(err => {
+        console.error('Failed to load transactions for export:', err)
+      })
   }, [fromDate, toDate])
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -36,15 +40,20 @@ export default function ExportModal({ onExport, onClose, lastExportDate }: Expor
       return
     }
 
-    // Vérifier s'il y a des transactions à exporter
-    const exportData = await getTransactionsForExport()
+    try {
+      // Vérifier s'il y a des transactions à exporter
+      const exportData = await getTransactionsForExport()
 
-    if (exportData.transactions.length === 0) {
-      alert('Aucune nouvelle transaction trouvée pour cette période')
-      return
+      if (exportData.transactions.length === 0) {
+        alert('Aucune nouvelle transaction trouvée pour cette période')
+        return
+      }
+
+      onExport(fromDate, toDate + 'T23:59:59.999Z')
+    } catch (err) {
+      console.error('Failed to export transactions:', err)
+      alert('Erreur lors de l\'export des transactions')
     }
-
-    onExport(fromDate, toDate + 'T23:59:59.999Z')
   }
 
   return (
