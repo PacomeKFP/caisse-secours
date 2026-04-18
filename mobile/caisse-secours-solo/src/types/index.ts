@@ -43,7 +43,7 @@ export interface ImportClientsData {
 export interface StandardExportFormat {
   clients?: Client[]
   transactions?: Transaction[]
-  commissions?: any[]
+  commissions?: Commission[]
   metadata?: {
     exportDate: string
     source: 'web' | 'mobile'
@@ -55,7 +55,7 @@ export interface StandardExportFormat {
 // Types pour la navigation
 export type TabType = 'dashboard' | 'clients' | 'commissions'
 
-export interface CommissionConfig {
+export interface CommissionConfig extends Record<string, unknown> {
   id: string
   montantMin: number
   montantMax: number | null   // null = illimité (dernière tranche)

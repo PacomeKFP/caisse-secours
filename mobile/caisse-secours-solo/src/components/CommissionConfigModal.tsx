@@ -31,7 +31,7 @@ export default function CommissionConfigModal({ onClose }: Props) {
     )
   }
 
-  const handleChange = (idx: number, field: keyof CommissionConfig, value: any) => {
+  const handleChange = (idx: number, field: keyof CommissionConfig, value: string | number | null) => {
     setConfig(config.map((c, i) => i === idx ? { ...c, [field]: value } : c))
   }
 

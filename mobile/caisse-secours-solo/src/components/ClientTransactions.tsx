@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react'
-import { toast } from 'sonner'
 import { Trash2, Edit2, ArrowUpDown } from 'lucide-react'
 import type { Client, Transaction } from '../types'
 import { getTransactions, saveTransaction, calculateClientBalances, updateTransaction, deleteTransaction } from '../lib/storage'
@@ -78,7 +77,7 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
   }) => {
     try {
       setError('')
-      const newTransaction = await saveTransaction({
+      await saveTransaction({
         ...transactionData,
         clientId: client.id
       })

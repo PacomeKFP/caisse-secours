@@ -13,33 +13,27 @@ export default function CommissionPage() {
   const [showCollect, setShowCollect] = useState(false)
   const [editingIndex, setEditingIndex] = useState<number | null>(null)
   const [validationError, setValidationError] = useState<string>('')
-  const [saveError, setSaveError] = useState<string>('')
   const [selectedCommissionMonth, setSelectedCommissionMonth] = useState<string | null>(null)
 
   const loadCommissions = () => {
-    getCommissions().then(setCommissions)
+    getCommissions()
+      .then(setCommissions)
+      .catch(error => {
+        console.error('Failed to load commissions:', error)
+        // toast.error already called in storage layer
+      })
   }
 
   const loadConfig = () => {
-    getCommissionConfig().then(cfg => {
-      setConfig(cfg)
-      setSavedConfig(cfg)
-    })
-  }
-
-  // Helper: Check if there are overall unsaved changes
-  const hasUnsavedChanges = (): boolean => {
-    if (config.length !== savedConfig.length) return true
-
-    return config.some((tranche) => {
-      const saved = savedConfig.find(s => s.id === tranche.id)
-      if (!saved) return true
-      return (
-        tranche.montantMin !== saved.montantMin ||
-        tranche.montantMax !== saved.montantMax ||
-        tranche.montant !== saved.montant
-      )
-    })
+    getCommissionConfig()
+      .then(cfg => {
+        setConfig(cfg)
+        setSavedConfig(cfg)
+      })
+      .catch(error => {
+        console.error('Failed to load commission config:', error)
+        // toast.error already called in storage layer
+      })
   }
 
   // Helper: Check if a specific tranche has unsaved changes
@@ -185,7 +179,7 @@ export default function CommissionPage() {
       toast.success('Configuration enregistrée', {
         description: 'Les tranches de commission ont été mises à jour'
       })
-    } catch (error) {
+    } catch {
       toast.error('Erreur lors de la sauvegarde', {
         description: 'Impossible d\'enregistrer la configuration'
       })
@@ -331,8 +325,6 @@ export default function CommissionPage() {
               .map((tranche, displayIdx) => {
                 const actualIdx = config.findIndex(t => t.id === tranche.id)
                 const isUnsaved = isTrancheUnsaved(tranche)
-                // Ensure ordre field is always correct based on sorted position
-                const correctOrdre = displayIdx + 1
 
                 return (
                   <div

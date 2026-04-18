@@ -2,7 +2,6 @@ import { CapacitorSQLite, SQLiteDBConnection } from '@capacitor-community/sqlite
 import type { Client, Transaction, CommissionConfig, Commission, ClientWithBalance, CommissionPreview } from '../types'
 
 let db: SQLiteDBConnection | null = null
-let dbReady: Promise<void>
 let dbReadyResolve: (() => void) | null = null
 
 const DATABASE_NAME = 'caisse-secours.db'
@@ -23,7 +22,7 @@ function createDbReadyPromise() {
   })
 }
 
-dbReady = createDbReadyPromise()
+const dbReady: Promise<void> = createDbReadyPromise()
 
 // Generate unique ID
 export const generateId = (): string => Math.random().toString(36).substring(2) + Date.now().toString(36)
@@ -137,54 +136,54 @@ function getDB(): SQLiteDBConnection | null {
 }
 
 // Helper: map a SQLite row (object) to Client
-function rowToClient(row: any): Client {
+function rowToClient(row: Record<string, unknown>): Client {
   return {
-    id: row.id,
-    matricule: row.matricule,
-    nom: row.nom,
-    telephone: row.telephone,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    id: row.id as string,
+    matricule: row.matricule as string,
+    nom: row.nom as string,
+    telephone: row.telephone as string,
+    createdAt: row.created_at as string,
+    updatedAt: row.updated_at as string,
   }
 }
 
 // Helper: map a SQLite row (object) to Transaction
-function rowToTransaction(row: any): Transaction {
+function rowToTransaction(row: Record<string, unknown>): Transaction {
   return {
-    id: row.id,
-    clientId: row.client_id,
+    id: row.id as string,
+    clientId: row.client_id as string,
     type: row.type as 'depot' | 'retrait',
-    montant: row.montant,
-    description: row.description,
-    sourceDestination: row.source_destination,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    montant: row.montant as number,
+    description: row.description as string | undefined,
+    sourceDestination: row.source_destination as string,
+    createdAt: row.created_at as string,
+    updatedAt: row.updated_at as string,
   }
 }
 
 // Helper: map a SQLite row (object) to CommissionConfig
-function rowToCommissionConfig(row: any): CommissionConfig {
+function rowToCommissionConfig(row: Record<string, unknown>): CommissionConfig {
   return {
-    id: row.id,
-    montantMin: row.montant_min,
-    montantMax: row.montant_max ?? null,
-    montant: row.montant,
-    ordre: row.ordre,
+    id: row.id as string,
+    montantMin: row.montant_min as number,
+    montantMax: (row.montant_max as number | null) ?? null,
+    montant: row.montant as number,
+    ordre: row.ordre as number,
   }
 }
 
 // Helper: map a SQLite row (object) to Commission
-function rowToCommission(row: any): Commission {
+function rowToCommission(row: Record<string, unknown>): Commission {
   return {
-    id: row.id,
-    clientId: row.client_id,
-    montantTotal: row.montant_total,
-    commission: row.commission,
-    label: row.label,
-    type: row.type,
-    moisAnnee: row.mois_annee,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    id: row.id as string,
+    clientId: row.client_id as string,
+    montantTotal: row.montant_total as number,
+    commission: row.commission as number,
+    label: row.label as string,
+    type: row.type as 'mensuelle',
+    moisAnnee: row.mois_annee as string,
+    createdAt: row.created_at as string,
+    updatedAt: row.updated_at as string,
   }
 }
 
@@ -364,7 +363,7 @@ export async function getTransactions(
   if (!db) return [] // Database not available (web platform)
   try {
     let query = 'SELECT * FROM transactions WHERE 1=1'
-    const params: any[] = []
+    const params: (string | number)[] = []
 
     if (clientId) {
       query += ' AND client_id = ?'
@@ -553,14 +552,14 @@ export async function getCommissions(
   if (!db) return [] // Database not available (web platform)
   try {
     let query = 'SELECT * FROM commissions WHERE 1=1'
-    const params: any[] = []
+    const params: (string | number)[] = []
     if (clientId) { query += ' AND client_id = ?'; params.push(clientId) }
     if (moisAnnee) { query += ' AND mois_annee = ?'; params.push(moisAnnee) }
     query += ' ORDER BY created_at DESC'
     const result = await db.query(query, params)
     return (result.values || []).map(rowToCommission)
-  } catch (error) {
-    console.error('Error fetching commissions:', error)
+  } catch {
+    console.error('Error fetching commissions')
     return []
   }
 }
@@ -663,5 +662,6 @@ export async function exportAllData(): Promise<{ clients: Client[]; transactions
 
 // Compatibility with old storage API
 export const getExportRecord = async () => null
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export const updateExportRecord = async (_exportDate: string) => {}
 export const getTransactionsForExport = async () => ({ transactions: await getTransactions() })

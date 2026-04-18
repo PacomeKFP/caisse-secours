@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { toast } from 'sonner'
 import type { ClientWithBalance } from '../types'
 import { getClientsWithBalance, saveClient } from '../lib/storage'
 import AddClientModal from './AddClientModal'
@@ -14,14 +15,25 @@ export default function ClientsList({ onSelectClient, onAddTransaction }: Client
   const [showAddModal, setShowAddModal] = useState(false)
 
   useEffect(() => {
-    getClientsWithBalance().then(setClients)
+    getClientsWithBalance()
+      .then(setClients)
+      .catch(error => {
+        console.error('Failed to load clients:', error)
+        // toast.error already called in storage layer, so just catch here for logging
+      })
   }, [])
 
   const handleAddClient = async (clientData: { matricule: string; nom: string; telephone: string }) => {
-    await saveClient(clientData)
-    const updatedClients = await getClientsWithBalance()
-    setClients(updatedClients)
-    setShowAddModal(false)
+    try {
+      await saveClient(clientData)
+      const updatedClients = await getClientsWithBalance()
+      setClients(updatedClients)
+      setShowAddModal(false)
+      toast.success('Client ajouté avec succès')
+    } catch (error) {
+      console.error('Failed to add client:', error)
+      // toast.error already called in storage layer, but we add success feedback here
+    }
   }
 
   const filteredClients = clients.filter(client => {
@@ -89,8 +101,6 @@ interface ClientCardProps {
 }
 
 function ClientCard({ client, onSelect, onAddTransaction }: ClientCardProps) {
-  const isPositive = client.soldeBrut >= 0
-
   return (
     <div className="card client-card" onClick={onSelect}>
       <div className="client-header">

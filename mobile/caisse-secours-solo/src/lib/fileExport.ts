@@ -10,7 +10,7 @@ export const generateFileName = (prefix: string = 'CaisseSecours', type: string 
 }
 
 // Export vers le système de fichiers avec Capacitor
-export const exportToDocuments = async (data: any, filename?: string): Promise<{ success: boolean; path?: string; error?: string }> => {
+export const exportToDocuments = async (data: Record<string, unknown>, filename?: string): Promise<{ success: boolean; path?: string; error?: string }> => {
   try {
     const finalFilename = filename || generateFileName('CaisseSecours', 'Transactions')
     
@@ -61,7 +61,7 @@ export const ensureExportDirectory = async (): Promise<void> => {
         directory: Directory.Documents,
         recursive: true
       })
-    } catch (error) {
+    } catch {
       // Le dossier existe déjà, pas d'erreur
     }
   }
@@ -81,7 +81,7 @@ export const listExports = async (): Promise<string[]> => {
         .map(file => file.name)
         .sort()
         .reverse() // Plus récents en premier
-    } catch (error) {
+    } catch {
       return []
     }
   }

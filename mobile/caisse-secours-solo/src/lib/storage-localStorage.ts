@@ -1,6 +1,7 @@
 // localStorage implementation - compatible with SQLite interface
 // Use this for development/testing or as fallback when SQLite is unavailable
 
+import { toast } from 'sonner'
 import type { Client, Transaction, CommissionConfig, CommissionPreview, Commission } from '../types'
 
 // In-memory cache (localStorage wrapper)
@@ -64,24 +65,35 @@ export async function generateMatricule(): Promise<string> {
 }
 
 // Helper: Get items from localStorage
-function getStorageItem(key: string): any[] {
-  if (!storage) return []
+function getStorageItem(key: string): Record<string, unknown>[] {
+  if (!storage) {
+    const msg = `localStorage not available (reading ${key})`
+    toast.error(msg)
+    throw new Error(msg)
+  }
   try {
     const data = storage.getItem(key)
     return data ? JSON.parse(data) : []
   } catch (error) {
-    console.error(`Error reading ${key}:`, error)
-    return []
+    const msg = `Error reading ${key} from localStorage`
+    toast.error(msg)
+    throw error
   }
 }
 
 // Helper: Set items in localStorage
-function setStorageItem(key: string, data: any[]): void {
-  if (!storage) return
+function setStorageItem(key: string, data: Record<string, unknown>[]): void {
+  if (!storage) {
+    const msg = `localStorage not available (writing ${key})`
+    toast.error(msg)
+    throw new Error(msg)
+  }
   try {
     storage.setItem(key, JSON.stringify(data))
   } catch (error) {
-    console.error(`Error writing ${key}:`, error)
+    const msg = `Error writing ${key} to localStorage`
+    toast.error(msg)
+    throw error
   }
 }
 
@@ -486,6 +498,7 @@ export async function exportAllData(): Promise<{ clients: Client[]; transactions
 
 // Compatibility with old storage API
 export const getExportRecord = async () => null
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export const updateExportRecord = async (_exportDate: string) => {}
 export const getTransactionsForExport = async () => {
   const transactions = await getTransactions()
