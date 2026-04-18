@@ -84,7 +84,9 @@ node_gyp_logs/
 
 # Generated icons (from generate-icons.js)
 android/app/src/main/res/mipmap-*/ic_launcher.png
-android/app/src/main/res/mipmap-staging-*/ic_launcher.png
+android/app/src/staging/res/mipmap-*/ic_launcher.png
+public/favicon-32x32.png
+dist/favicon-32x32.png
 
 # Reports & exports (local only)
 reports/

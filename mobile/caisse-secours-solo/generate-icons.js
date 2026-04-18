@@ -8,7 +8,8 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const ANDROID_RES_DIR = path.join(__dirname, 'android/app/src/main/res');
+const MAIN_RES_DIR = path.join(__dirname, 'android/app/src/main/res');
+const STAGING_RES_DIR = path.join(__dirname, 'android/app/src/staging/res');
 
 // Android icon sizes for different densities
 const densities = [
@@ -28,8 +29,8 @@ async function generateIcons() {
     const colorSvg = fs.readFileSync(path.join(PUBLIC_DIR, 'app-icon-color.svg'));
     const stagingSvg = fs.readFileSync(path.join(PUBLIC_DIR, 'app-icon-staging.svg'));
 
-    // Generate color icons
-    console.log('📱 Generating color icons (normal flavor)...');
+    // Generate color icons for main flavor (release)
+    console.log('📱 Generating color icons (main/release flavor)...');
 
     // Favicon
     await sharp(colorSvg)
@@ -38,9 +39,9 @@ async function generateIcons() {
       .toFile(path.join(PUBLIC_DIR, 'favicon-32x32.png'));
     console.log('  ✓ favicon-32x32.png');
 
-    // App icons for different Android densities
+    // App icons for different Android densities in src/main/res
     for (const density of densities) {
-      const dirPath = path.join(ANDROID_RES_DIR, `mipmap-${density.name}`);
+      const dirPath = path.join(MAIN_RES_DIR, `mipmap-${density.name}`);
       if (!fs.existsSync(dirPath)) {
         fs.mkdirSync(dirPath, { recursive: true });
       }
@@ -49,14 +50,14 @@ async function generateIcons() {
         .resize(density.size, density.size, { fit: 'contain', background: { r: 245, g: 158, b: 11 } })
         .png()
         .toFile(path.join(dirPath, 'ic_launcher.png'));
-      console.log(`  ✓ mipmap-${density.name}/ic_launcher.png (${density.size}x${density.size})`);
+      console.log(`  ✓ src/main/res/mipmap-${density.name}/ic_launcher.png (${density.size}x${density.size})`);
     }
 
-    // Generate staging (monocrome) icons
-    console.log('\n⚫ Generating staging icons (monocrome flavor)...');
+    // Generate staging (monocrome) icons in src/staging/res
+    console.log('\n⚫ Generating monocrome icons (staging flavor)...');
 
     for (const density of densities) {
-      const stagingDirPath = path.join(ANDROID_RES_DIR, `mipmap-staging-${density.name}`);
+      const stagingDirPath = path.join(STAGING_RES_DIR, `mipmap-${density.name}`);
       if (!fs.existsSync(stagingDirPath)) {
         fs.mkdirSync(stagingDirPath, { recursive: true });
       }
@@ -65,14 +66,14 @@ async function generateIcons() {
         .resize(density.size, density.size, { fit: 'contain', background: { r: 107, g: 114, b: 128 } })
         .png()
         .toFile(path.join(stagingDirPath, 'ic_launcher.png'));
-      console.log(`  ✓ mipmap-staging-${density.name}/ic_launcher.png (${density.size}x${density.size})`);
+      console.log(`  ✓ src/staging/res/mipmap-${density.name}/ic_launcher.png (${density.size}x${density.size})`);
     }
 
     console.log('\n✅ Icon generation completed!\n');
     console.log('📝 Next steps:');
     console.log('   1. Run: npm run build');
     console.log('   2. Run: npx cap sync');
-    console.log('   3. Build APK: ./build-android.bat\n');
+    console.log('   3. Build APK: ./build-android.bat staging debug\n');
 
   } catch (error) {
     console.error('❌ Error generating icons:', error.message);
