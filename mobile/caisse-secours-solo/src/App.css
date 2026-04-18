@@ -774,6 +774,7 @@ body {
 
 .commission-collect-btn {
   border-color: #d4edda !important;
+  width: 100%;
 }
 
 .commission-month-card {
