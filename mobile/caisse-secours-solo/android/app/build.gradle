@@ -16,10 +16,26 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    flavorDimensions "version"
+    productFlavors {
+        normal {
+            dimension "version"
+            applicationId "com.caissesecours.collecte.solo"
+        }
+        staging {
+            dimension "version"
+            applicationId "com.caissesecours.collecte.solo.staging"
+        }
+    }
+
     buildTypes {
+        debug {
+            debuggable true
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            debuggable false
         }
     }
 }
