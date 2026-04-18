@@ -72,7 +72,7 @@ async function generateIcons() {
     console.log('\n✅ Icon generation completed!\n');
     console.log('📝 Next steps:');
     console.log('   1. Run: npm run build');
-    console.log('   2. Run: npx cap sync');
+    console.log('   2. Run: npx cap sync android');
     console.log('   3. Build APK: ./build-android.bat staging debug\n');
 
   } catch (error) {
