@@ -18,30 +18,44 @@ export async function initDB(): Promise<void> {
       {
         id: generateId(),
         montantMin: 0,
-        montantMax: 50000,
+        montantMax: 20000,
         montant: 500,
         ordre: 1
       },
       {
         id: generateId(),
-        montantMin: 50001,
-        montantMax: 100000,
+        montantMin: 20001,
+        montantMax: 50000,
         montant: 1000,
         ordre: 2
       },
       {
         id: generateId(),
-        montantMin: 100001,
-        montantMax: 500000,
-        montant: 2500,
+        montantMin: 50001,
+        montantMax: 75000,
+        montant: 1500,
         ordre: 3
       },
       {
         id: generateId(),
-        montantMin: 500001,
+        montantMin: 75001,
+        montantMax: 100000,
+        montant: 2000,
+        ordre: 4
+      },
+      {
+        id: generateId(),
+        montantMin: 100001,
+        montantMax: 300000,
+        montant: 3000,
+        ordre: 5
+      },
+      {
+        id: generateId(),
+        montantMin: 300001,
         montantMax: null,
         montant: 5000,
-        ordre: 4
+        ordre: 6
       }
     ]
     setStorageItem('commissionConfig', defaultCommissionConfig)
@@ -499,7 +513,7 @@ export async function exportAllData(): Promise<{ clients: Client[]; transactions
 // Compatibility with old storage API
 export const getExportRecord = async () => null
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-export const updateExportRecord = async (_exportDate: string) => {}
+export const updateExportRecord = async (_exportDate: string) => { }
 export const getTransactionsForExport = async () => {
   const transactions = await getTransactions()
   return Promise.resolve({ transactions })
