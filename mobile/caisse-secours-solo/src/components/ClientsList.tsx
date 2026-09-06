@@ -46,18 +46,19 @@ export default function ClientsList({ onSelectClient, onAddTransaction }: Client
   return (
     <div className="sync-page">
       <div className="sync-header">
-        <h1>Collecte Journalière</h1>
-        <p>Gérer la collecte journalière</p>
+        <h1>Clients</h1>
+        <p>Collecte journalière · soldes en temps réel</p>
       </div>
 
       <div className="clients-container">
         <div className="search-box">
           <input
-            type="text"
-            placeholder="Rechercher..."
+            type="search"
+            placeholder="Nom, matricule, téléphone…"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="search-input"
+            aria-label="Rechercher un client"
           />
         </div>
 
@@ -68,7 +69,7 @@ export default function ClientsList({ onSelectClient, onAddTransaction }: Client
           </div>
         ) : (
           <div>
-            <h2 className="clients-header">Clients ({filteredClients.length})</h2>
+            <h2 className="clients-header">Clients<span className="count-badge">{filteredClients.length}</span></h2>
             {filteredClients.map(client => (
               <ClientCard
                 key={client.id}
@@ -81,7 +82,7 @@ export default function ClientsList({ onSelectClient, onAddTransaction }: Client
         )}
       </div>
 
-      <button className="fab" onClick={() => setShowAddModal(true)}>+</button>
+      <button className="fab" onClick={() => setShowAddModal(true)} aria-label="Ajouter un client">+</button>
 
       {showAddModal && (
         <AddClientModal

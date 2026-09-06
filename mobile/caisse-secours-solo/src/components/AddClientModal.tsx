@@ -34,6 +34,7 @@ export default function AddClientModal({ onSave, onClose }: AddClientModalProps)
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={e => e.stopPropagation()}>
+        <div className="modal-handle" />
         <h2>Nouveau client</h2>
 
         <form onSubmit={handleSubmit}>

@@ -44,6 +44,7 @@ export default function AddTransactionModal({ clientName, onSave, onClose, editi
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={e => e.stopPropagation()}>
+        <div className="modal-handle" />
         <h2>{isEditing ? 'Modifier la transaction' : 'Nouvelle transaction'}</h2>
         <p style={{ color: '#86868b', marginBottom: '1rem' }}>Client: {clientName}</p>
         

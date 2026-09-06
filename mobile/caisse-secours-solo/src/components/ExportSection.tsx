@@ -5,6 +5,13 @@ import { exportToDocuments } from '../lib/fileExport'
 
 type Preset = 'today' | 'week' | 'month' | 'all'
 
+const presets: Array<{ id: Preset; label: string }> = [
+  { id: 'today', label: "Aujourd'hui" },
+  { id: 'week', label: '7 jours' },
+  { id: 'month', label: '30 jours' },
+  { id: 'all', label: 'Tout' },
+]
+
 function presetRange(preset: Preset): { from?: string; to?: string } {
   if (preset === 'all') return {}
   const to = new Date()
@@ -42,29 +49,31 @@ export default function ExportSection() {
   }
 
   return (
-    <div className="card" style={{ marginTop: '1rem' }}>
-      <h3>Sauvegarde</h3>
-      <p>Clients et configuration toujours inclus. Transactions et commissions filtrées par dates.</p>
-      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', margin: '0.75rem 0' }}>
-        {(['today', 'week', 'month', 'all'] as Preset[]).map((value) => (
+    <div className="card" style={{ cursor: 'default' }}>
+      <h3>Sauvegarde complète</h3>
+      <p>Clients et barème toujours inclus. Transactions et commissions filtrées par dates.</p>
+      <div className="segmented" role="tablist" aria-label="Période d'export">
+        {presets.map(item => (
           <button
-            key={value}
+            key={item.id}
             type="button"
-            className={preset === value ? 'btn' : 'btn btn-secondary'}
-            onClick={() => setPreset(value)}
+            role="tab"
+            aria-selected={preset === item.id}
+            className={preset === item.id ? 'active' : ''}
+            onClick={() => setPreset(item.id)}
           >
-            {value === 'today' ? "Aujourd'hui" : value === 'week' ? '7 jours' : value === 'month' ? '30 jours' : 'Tout'}
+            {item.label}
           </button>
         ))}
       </div>
       {preset === 'all' && (
-        <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.75rem' }}>
-          <input type="date" value={from} onChange={(event) => setFrom(event.target.value)} aria-label="Du" />
-          <input type="date" value={to} onChange={(event) => setTo(event.target.value)} aria-label="Au" />
+        <div className="export-dates">
+          <input type="date" value={from} onChange={event => setFrom(event.target.value)} aria-label="Du" />
+          <input type="date" value={to} onChange={event => setTo(event.target.value)} aria-label="Au" />
         </div>
       )}
       <button type="button" className="btn" onClick={runExport} disabled={busy} style={{ width: '100%' }}>
-        {busy ? 'Export en cours...' : 'Exporter toutes les données'}
+        {busy ? 'Export en cours…' : 'Exporter toutes les données'}
       </button>
     </div>
   )
