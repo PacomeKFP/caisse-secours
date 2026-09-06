@@ -1,7 +1,7 @@
 import type { AppSettings, Client, Commission, CommissionConfig, Transaction } from '../types'
 import { persistGet, persistSet, persistClearAll } from './persist'
 import { APP_EXPORT_VERSION, COMMISSION_SYSTEM, STORAGE_KEYS, createDefaultCommissionConfig, generateId as newId, defaultSettings } from './storage-constants'
-import { balancesFromTransactions, bucketLabel, commissionForSolde, currentMonth, inExportRange, isLegacyCommissionConfig, isStale, lastActivityOf, looksLikeClients, looksLikeTransactions, monthLabel, nextMatricule, nextMonth, sanitizeCommission, sanitizeTransaction, validateCommissionConfig } from './domain'
+import { balancesFromTransactions, bucketLabel, commissionForSolde, currentMonth, inExportRange, isLegacyCommissionConfig, isStale, lastActivityOf, looksLikeClients, looksLikeTransactions, monthLabel, nextMatricule, nextMonth, parseSeedDate, sanitizeCommission, sanitizeTransaction, validateCommissionConfig } from './domain'
 import { fetchSeedClients, fetchSeedTransactions, migrateLegacyKeys } from './seed'
 import type { ExportFilter, FullExport, StorageProvider, TransactionFilter } from './storage-contract'
 
@@ -23,6 +23,35 @@ async function loadConfig(): Promise<CommissionConfig[]> {
 
 async function loadSettings(): Promise<AppSettings> {
   return persistGet<AppSettings>(STORAGE_KEYS.settings, defaultSettings())
+}
+
+function asValidDate(value: unknown): { date: string; fixed: boolean } {
+  if (typeof value !== 'string' || Number.isNaN(new Date(value).getTime())) {
+    return { date: parseSeedDate(typeof value === 'string' ? value : undefined), fixed: true }
+  }
+  return { date: value, fixed: false }
+}
+
+async function normalizeStoredClientDates(): Promise<void> {
+  const clients = await loadClients()
+  let fixed = false
+  for (const client of clients) {
+    const created = asValidDate(client.createdAt)
+    if (created.fixed) {
+      client.createdAt = created.date
+      fixed = true
+    }
+    const updated = asValidDate(client.updatedAt)
+    if (updated.fixed) {
+      client.updatedAt = updated.date
+      fixed = true
+    }
+    if (typeof client.archivedAt === 'string' && Number.isNaN(new Date(client.archivedAt).getTime())) {
+      client.archivedAt = parseSeedDate(client.archivedAt)
+      fixed = true
+    }
+  }
+  if (fixed) await persistSet(STORAGE_KEYS.clients, clients)
 }
 
 function applyTransactionFilter(transactions: Transaction[], filter?: TransactionFilter): Transaction[] {
@@ -51,6 +80,7 @@ export const provider: StorageProvider = {
       config = createDefaultCommissionConfig()
       await persistSet(STORAGE_KEYS.commissionConfig, config)
     }
+    await normalizeStoredClientDates()
     const settings = await loadSettings()
     if (!settings || !Number.isFinite(settings.archiveDelayMonths)) await persistSet(STORAGE_KEYS.settings, defaultSettings())
     await provider.runAutoArchive()
@@ -145,9 +175,9 @@ export const provider: StorageProvider = {
         nom: row.nom,
         telephone: row.telephone,
         archived: row.archived === true,
-        archivedAt: typeof row.archivedAt === 'string' ? row.archivedAt : null,
-        createdAt: row.createdAt || now,
-        updatedAt: row.updatedAt || now,
+        archivedAt: typeof row.archivedAt === 'string' ? parseSeedDate(row.archivedAt) : null,
+        createdAt: typeof row.createdAt === 'string' ? parseSeedDate(row.createdAt) : now,
+        updatedAt: typeof row.updatedAt === 'string' ? parseSeedDate(row.updatedAt) : now,
       })
       imported += 1
     })

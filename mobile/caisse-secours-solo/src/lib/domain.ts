@@ -97,13 +97,17 @@ export function lastActivityOf(transactions: Transaction[], fallback: string): s
 
 export function isStale(lastActivityAt: string | null, delayMonths: number, now = Date.now()): boolean {
   if (!lastActivityAt) return true
+  const time = new Date(lastActivityAt).getTime()
+  if (Number.isNaN(time)) return true
   const limit = delayMonths * 30 * 24 * 60 * 60 * 1000
-  return now - new Date(lastActivityAt).getTime() > limit
+  return now - time > limit
 }
 
 export function relativeDate(iso: string | null): string {
   if (!iso) return 'Jamais'
-  const diff = Date.now() - new Date(iso).getTime()
+  const time = new Date(iso).getTime()
+  if (Number.isNaN(time)) return '—'
+  const diff = Date.now() - time
   const minute = 60 * 1000
   const hour = 60 * minute
   const day = 24 * hour
