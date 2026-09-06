@@ -93,4 +93,7 @@ reports/
 exports/
 backups/
 
+# Signing secrets (local only, never commit)
+.keys/
+
 # Journal de suivi : versionné volontairement
