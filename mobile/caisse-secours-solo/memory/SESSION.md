@@ -1,24 +1,22 @@
-# Session journal — caisse-secours-solo (2026-09-06)
+# Session — caisse-secours-solo
 
-## Objectif
-Prod localStorage + seed v1 + export daté + correctifs crash/UI, puis APK, puis SQLite calqué.
+## État : V2 locale prête à tester sur device
+Boot `persist → seed V1 (un tir) → initDB`. Backend unique `persist` (`cs.*` + IndexedDB si quota). Export total calibré sur Dashboard. P0 corrigés. SQLite paritaire derrière le même contrat, sync par fichier pour V2.1.
 
-## Décisions
-- Seed: fichiers dans `seed/`, servis via `/seed/*.json` (copie dist au build). Premier boot → persist, puis relâche la RAM. Flag `cs.v1.seeded`.
-- Dates clients v1 `dd/MM/yyyy HH:mm:ss` → ISO au seed.
-- IDs: conservés tels quels ; `generateId` inchangé (`random.toString(36)+Date.now().toString(36)`).
-- Commissions v1: pas de `COMMISSION_SYSTEM` dans le dump → tableau `commissions` vide au seed.
-- Persist: cache mémoire + localStorage ; si quota → IndexedDB (10–15 Mo).
-- Tranches défaut: 6 paliers localStorage (partagées SQLite).
-- Export: clients + config toujours ; tx/commissions filtrés par intervalle `createdAt`.
-- Solde négatif: non touché.
-- PLAN_FEATURES.md: ignoré.
+## Contrats
+- `src/lib/storage-contract.ts` : `StorageProvider` unique (local aujourd'hui, SQLite demain).
+- `src/lib/domain.ts` : fonctions pures (soldes, commissions, `SN`, dates, filtre export).
+- `src/lib/sync.ts` : `snapshot` + `restoreLocal` via `FullExport`.
+- Export : clients + config toujours, transactions + commissions filtrées par `createdAt`, `metadata{exportDate, source:mobile, version, total}`.
 
-## Commits prévus
-1. gitignore memory
-2. seed bootstrap + vite copy
-3. persist + localStorage
-4. export UI
-5. crash/glitchs
-6. sqlite align
-7. APK (artifact gitignoré)
+## Seed V1
+`seed/clients_2025-08-19-1.json` (500, `SN`, tél `0`) + `seed/CaisseSecours_Transactions_2026-09-06_12h11h03.json` (13826, 0 orpheline). Servi via `/seed/*.json`, copié `dist/seed`, flag `cs.v1.seeded`.
+
+## Commandes
+`npm run dev`, `npm run build` (= `tsc --noEmit && vite build`), `npm run typecheck`.
+
+## Risques assumés
+SQLite non branché en V2 (opaque, besoin APK à chaque test). Local tient via IndexedDB auto. Migration `local → SQLite` seulement après test device + backup export vert.
+
+## Prochaine étape
+Test device du seed + perfs, puis V2.1 SQLite (bulk import IDs préservés, switch, migration).
