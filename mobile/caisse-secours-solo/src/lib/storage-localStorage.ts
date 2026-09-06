@@ -1,520 +1,304 @@
-// localStorage implementation - compatible with SQLite interface
-// Use this for development/testing or as fallback when SQLite is unavailable
+import type { Client, Commission, CommissionConfig, Transaction } from '../types'
+import { persistGet, persistSet } from './persist'
+import { APP_EXPORT_VERSION, COMMISSION_SYSTEM, STORAGE_KEYS, createDefaultCommissionConfig, generateId as newId } from './storage-constants'
+import { balancesFromTransactions, commissionForSolde, inExportRange, nextMatricule, validateCommissionConfig } from './domain'
+import type { ExportFilter, FullExport, StorageProvider, TransactionFilter } from './storage-contract'
 
-import { toast } from 'sonner'
-import type { Client, Transaction, CommissionConfig, CommissionPreview, Commission } from '../types'
+async function loadClients(): Promise<Client[]> {
+  return persistGet<Client[]>(STORAGE_KEYS.clients, [])
+}
 
-// In-memory cache (localStorage wrapper)
-const storage = typeof window !== 'undefined' ? window.localStorage : null
+async function loadTransactions(): Promise<Transaction[]> {
+  return persistGet<Transaction[]>(STORAGE_KEYS.transactions, [])
+}
 
-// Initialize (no-op for localStorage, but kept for API compatibility)
-export async function initDB(): Promise<void> {
-  console.log('localStorage initialized')
+async function loadCommissions(): Promise<Commission[]> {
+  return persistGet<Commission[]>(STORAGE_KEYS.commissions, [])
+}
 
-  // Initialize default commission config if not already set
-  const existingConfig = getStorageItem('commissionConfig')
-  if (!existingConfig || existingConfig.length === 0) {
-    const defaultCommissionConfig: CommissionConfig[] = [
-      {
-        id: generateId(),
-        montantMin: 0,
-        montantMax: 20000,
-        montant: 500,
-        ordre: 1
-      },
-      {
-        id: generateId(),
-        montantMin: 20001,
-        montantMax: 50000,
-        montant: 1000,
-        ordre: 2
-      },
-      {
-        id: generateId(),
-        montantMin: 50001,
-        montantMax: 75000,
-        montant: 1500,
-        ordre: 3
-      },
-      {
-        id: generateId(),
-        montantMin: 75001,
-        montantMax: 100000,
-        montant: 2000,
-        ordre: 4
-      },
-      {
-        id: generateId(),
-        montantMin: 100001,
-        montantMax: 300000,
-        montant: 3000,
-        ordre: 5
-      },
-      {
-        id: generateId(),
-        montantMin: 300001,
-        montantMax: null,
-        montant: 5000,
-        ordre: 6
+async function loadConfig(): Promise<CommissionConfig[]> {
+  return persistGet<CommissionConfig[]>(STORAGE_KEYS.commissionConfig, [])
+}
+
+function applyTransactionFilter(transactions: Transaction[], filter?: TransactionFilter): Transaction[] {
+  if (!filter || filter === 'all') return transactions
+  if (filter === 'commission') return transactions.filter((transaction) => transaction.sourceDestination === COMMISSION_SYSTEM)
+  if (filter === 'depot') return transactions.filter((transaction) => transaction.type === 'depot')
+  return transactions.filter((transaction) => transaction.type === 'retrait' && transaction.sourceDestination !== COMMISSION_SYSTEM)
+}
+
+export const provider: StorageProvider = {
+  async init(): Promise<void> {
+    const config = await loadConfig()
+    if (config.length === 0) await persistSet(STORAGE_KEYS.commissionConfig, createDefaultCommissionConfig())
+  },
+
+  async generateMatricule(): Promise<string> {
+    return nextMatricule(await loadClients())
+  },
+
+  async clients(): Promise<Client[]> {
+    return loadClients()
+  },
+
+  async saveClient(input): Promise<Client> {
+    const client: Client = { ...input, id: newId(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
+    const clients = await loadClients()
+    clients.push(client)
+    await persistSet(STORAGE_KEYS.clients, clients)
+    return client
+  },
+
+  async importClients(rows) {
+    const clients = await loadClients()
+    let imported = 0
+    let skipped = 0
+    const errors: string[] = []
+    rows.forEach((row, index) => {
+      if (!row.matricule || !row.nom || !row.telephone) {
+        errors.push(`Ligne ${index + 1}: champs requis manquants`)
+        return
       }
-    ]
-    setStorageItem('commissionConfig', defaultCommissionConfig)
-  }
-}
-
-// Generate unique ID
-export const generateId = (): string => Math.random().toString(36).substring(2) + Date.now().toString(36)
-
-// Generate matricule
-export async function generateMatricule(): Promise<string> {
-  const clients = await getClients()
-  if (clients.length === 0) return 'CLT001'
-
-  const lastClient = clients[clients.length - 1]  // Get the most recently created client
-  const match = lastClient.matricule.match(/\d+$/)
-  if (!match) return 'CLT001'
-
-  const nextNum = parseInt(match[0]) + 1
-  return `CLT${nextNum.toString().padStart(3, '0')}`
-}
-
-// Helper: Get items from localStorage
-function getStorageItem(key: string): Record<string, unknown>[] {
-  if (!storage) {
-    const msg = `localStorage not available (reading ${key})`
-    toast.error(msg)
-    throw new Error(msg)
-  }
-  try {
-    const data = storage.getItem(key)
-    return data ? JSON.parse(data) : []
-  } catch (error) {
-    const msg = `Error reading ${key} from localStorage`
-    toast.error(msg)
-    throw error
-  }
-}
-
-// Helper: Set items in localStorage
-function setStorageItem(key: string, data: Record<string, unknown>[]): void {
-  if (!storage) {
-    const msg = `localStorage not available (writing ${key})`
-    toast.error(msg)
-    throw new Error(msg)
-  }
-  try {
-    storage.setItem(key, JSON.stringify(data))
-  } catch (error) {
-    const msg = `Error writing ${key} to localStorage`
-    toast.error(msg)
-    throw error
-  }
-}
-
-// CLIENTS
-export async function getClients(): Promise<Client[]> {
-  return Promise.resolve(getStorageItem('clients') as Client[])
-}
-
-export async function saveClient(client: Omit<Client, 'id' | 'createdAt' | 'updatedAt'>): Promise<Client> {
-  const newClient: Client = {
-    ...client,
-    id: generateId(),
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  }
-
-  const clients = await getClients()
-  clients.push(newClient)
-  setStorageItem('clients', clients)
-
-  return Promise.resolve(newClient)
-}
-
-export async function importClients(clientsData: Array<{
-  id?: string
-  matricule: string
-  nom: string
-  telephone: string
-  createdAt?: string
-  updatedAt?: string
-}>): Promise<{ imported: number; skipped: number; errors: string[] }> {
-  let imported = 0
-  let skipped = 0
-  const errors: string[] = []
-  const clients = await getClients()
-
-  for (let i = 0; i < clientsData.length; i++) {
-    const clientData = clientsData[i]
-    try {
-      if (!clientData.matricule || !clientData.nom || !clientData.telephone) {
-        errors.push(`Ligne ${i + 1}: Champs requis manquants`)
-        continue
+      if (clients.some((client) => client.matricule === row.matricule || (row.id && client.id === row.id))) {
+        skipped += 1
+        return
       }
-
-      // Check if client exists
-      if (clients.some(c => c.matricule === clientData.matricule || c.id === clientData.id)) {
-        skipped++
-        continue
-      }
-
-      const clientId = clientData.id || generateId()
-      const createdAt = clientData.createdAt || new Date().toISOString()
-      const updatedAt = clientData.updatedAt || new Date().toISOString()
-
+      const now = new Date().toISOString()
       clients.push({
-        id: clientId,
-        matricule: clientData.matricule,
-        nom: clientData.nom,
-        telephone: clientData.telephone,
-        createdAt,
-        updatedAt
+        id: row.id || newId(),
+        matricule: row.matricule,
+        nom: row.nom,
+        telephone: row.telephone,
+        createdAt: row.createdAt || now,
+        updatedAt: row.updatedAt || now,
       })
-
-      imported++
-    } catch (error) {
-      errors.push(`Ligne ${i + 1}: ${error instanceof Error ? error.message : 'Erreur inconnue'}`)
-    }
-  }
-
-  setStorageItem('clients', clients)
-  return Promise.resolve({ imported, skipped, errors })
-}
-
-// TRANSACTIONS
-export async function getTransactions(clientId?: string): Promise<Transaction[]> {
-  const transactions = getStorageItem('transactions') as Transaction[]
-  if (clientId) {
-    return Promise.resolve(transactions.filter(t => t.clientId === clientId))
-  }
-  return Promise.resolve(transactions)
-}
-
-export async function saveTransaction(transaction: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt' | 'commissionCollected'>): Promise<Transaction> {
-  const newTransaction: Transaction = {
-    ...transaction,
-    id: generateId(),
-    commissionCollected: false,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  }
-
-  const transactions = await getTransactions()
-  transactions.push(newTransaction)
-  setStorageItem('transactions', transactions)
-
-  return Promise.resolve(newTransaction)
-}
-
-// Check if a month has had commissions collected
-export async function isMonthCommissionsCollected(moisAnnee: string): Promise<boolean> {
-  const commissions = await getCommissions(undefined, moisAnnee)
-  return commissions.length > 0
-}
-
-// Update an existing transaction
-export async function updateTransaction(transactionId: string, updates: Partial<Omit<Transaction, 'id' | 'createdAt'>>): Promise<Transaction | null> {
-  const transactions = await getTransactions()
-  const index = transactions.findIndex(t => t.id === transactionId)
-
-  if (index === -1) {
-    return Promise.resolve(null)
-  }
-
-  const transaction = transactions[index]
-
-  // Check if commission was collected for this month
-  const moisAnnee = transaction.createdAt.substring(0, 7)
-  const commissionCollected = await isMonthCommissionsCollected(moisAnnee)
-
-  if (commissionCollected) {
-    throw new Error('Impossible de modifier une transaction pour laquelle la commission a déjà été prélevée')
-  }
-
-  const updated: Transaction = {
-    ...transaction,
-    ...updates,
-    updatedAt: new Date().toISOString()
-  }
-
-  transactions[index] = updated
-  setStorageItem('transactions', transactions)
-
-  return Promise.resolve(updated)
-}
-
-// Delete a transaction
-export async function deleteTransaction(transactionId: string): Promise<boolean> {
-  const transactions = await getTransactions()
-  const index = transactions.findIndex(t => t.id === transactionId)
-
-  if (index === -1) {
-    return Promise.resolve(false)
-  }
-
-  const transaction = transactions[index]
-
-  // Check if commission was collected for this month
-  const moisAnnee = transaction.createdAt.substring(0, 7)
-  const commissionCollected = await isMonthCommissionsCollected(moisAnnee)
-
-  if (commissionCollected) {
-    throw new Error('Impossible de supprimer une transaction pour laquelle la commission a déjà été prélevée')
-  }
-
-  transactions.splice(index, 1)
-  setStorageItem('transactions', transactions)
-
-  return Promise.resolve(true)
-}
-
-// CALCULATE BALANCE
-export async function calculateClientBalance(clientId: string): Promise<number> {
-  const transactions = await getTransactions(clientId)
-  const depots = transactions
-    .filter(t => t.type === 'depot')
-    .reduce((sum, t) => sum + t.montant, 0)
-  const retraits = transactions
-    .filter(t => t.type === 'retrait')
-    .reduce((sum, t) => sum + t.montant, 0)
-
-  return Promise.resolve(depots - retraits)
-}
-
-export async function getClientsWithBalance(): Promise<ClientWithBalance[]> {
-  const clients = await getClients()
-  const clientsWithBalance = await Promise.all(
-    clients.map(async (client) => {
-      const balances = await calculateClientBalances(client.id)
-      return {
-        ...client,
-        ...balances
-      }
+      imported += 1
     })
-  )
-  return Promise.resolve(clientsWithBalance)
-}
+    await persistSet(STORAGE_KEYS.clients, clients)
+    return { imported, skipped, errors }
+  },
 
-// COMMISSION CONFIG
-export async function getCommissionConfig(): Promise<CommissionConfig[]> {
-  return Promise.resolve(getStorageItem('commissionConfig') as CommissionConfig[])
-}
+  async transactions(clientId?, filter?) {
+    const transactions = await loadTransactions()
+    const scoped = clientId ? transactions.filter((transaction) => transaction.clientId === clientId) : transactions
+    return applyTransactionFilter(scoped, filter)
+  },
 
-export async function saveCommissionConfig(config: CommissionConfig[]): Promise<void> {
-  setStorageItem('commissionConfig', config)
-  return Promise.resolve()
-}
-
-// DASHBOARD STATS
-export async function getTodayStats() {
-  const today = new Date().toISOString().split('T')[0]
-  const transactions = await getTransactions()
-
-  const todayTransactions = transactions.filter(
-    t => t.createdAt.split('T')[0] === today
-  )
-
-  const totalCollected = todayTransactions
-    .filter(t => t.type === 'depot')
-    .reduce((sum, t) => sum + t.montant, 0)
-
-  return Promise.resolve({
-    totalCollected,
-    totalTransactions: todayTransactions.length,
-    todayTransactions
-  })
-}
-
-export async function calculateClientBalances(clientId: string): Promise<{
-  soldeBrut: number
-  soldeNet: number
-  totalDepots: number
-  totalRetraits: number
-  totalCommissions: number
-}> {
-  const transactions = await getTransactions()
-  const clientTransactions = transactions.filter(t => t.clientId === clientId)
-
-  const depots = clientTransactions
-    .filter(t => t.type === 'depot')
-    .reduce((sum, t) => sum + t.montant, 0)
-
-  const retraits = clientTransactions
-    .filter(t => t.type === 'retrait' && t.sourceDestination !== 'COMMISSION_SYSTEM')
-    .reduce((sum, t) => sum + t.montant, 0)
-
-  const commissions = clientTransactions
-    .filter(t => t.sourceDestination === 'COMMISSION_SYSTEM')
-    .reduce((sum, t) => sum + t.montant, 0)
-
-  return Promise.resolve({
-    totalDepots: depots,
-    totalRetraits: retraits,
-    totalCommissions: commissions,
-    soldeBrut: depots - retraits,
-    soldeNet: depots - retraits - commissions
-  })
-}
-
-export async function getTotalClientsBalances(): Promise<{ totalBrut: number; totalNet: number }> {
-  const clients = await getClientsWithBalance()
-  return Promise.resolve({
-    totalBrut: clients.reduce((sum, c) => sum + c.soldeBrut, 0),
-    totalNet: clients.reduce((sum, c) => sum + c.soldeNet, 0),
-  })
-}
-
-export async function getTotalClientsBalance(): Promise<number> {
-  const clients = await getClientsWithBalance()
-  return Promise.resolve(clients.reduce((sum, client) => sum + client.soldeBrut, 0))
-}
-
-export function calculateCommission(
-  soldeBrut: number,
-  config: CommissionConfig[]
-): { commission: number; tranche: CommissionConfig | null } {
-  const sorted = [...config].sort((a, b) => a.ordre - b.ordre)
-  for (const tranche of sorted) {
-    const inRange = tranche.montantMax === null
-      ? soldeBrut >= tranche.montantMin
-      : soldeBrut >= tranche.montantMin && soldeBrut <= tranche.montantMax
-    if (inRange) return { commission: tranche.montant, tranche }
-  }
-  return { commission: 0, tranche: null }
-}
-
-export async function previewCommissions(moisAnnee: string): Promise<{ previews: CommissionPreview[]; alreadyCollected: boolean }> {
-  const clients = await getClients()
-  const config = await getCommissionConfig()
-  const transactions = await getTransactions()
-
-  // Vérifier si les commissions ont déjà été prélevées pour ce mois
-  const alreadyCollected = transactions.some(
-    t => t.sourceDestination === 'COMMISSION_SYSTEM' && t.createdAt.startsWith(moisAnnee)
-  )
-
-  if (alreadyCollected) {
-    return Promise.resolve({ previews: [], alreadyCollected: true })
-  }
-
-  const previews: CommissionPreview[] = []
-
-  for (const client of clients) {
-    const balances = await calculateClientBalances(client.id)
-
-    // Seulement calculer commission si solde brut > 0
-    if (balances.soldeBrut > 0) {
-      const { commission, tranche } = calculateCommission(balances.soldeBrut, config)
-
-      if (commission > 0 && tranche) {
-        previews.push({
-          client,
-          soldeBrut: balances.soldeBrut,
-          commission: commission,
-          tranche: tranche
-        })
-      }
+  async saveTransaction(input) {
+    if (!Number.isFinite(input.montant) || input.montant <= 0) throw new Error('Montant invalide')
+    const transaction: Transaction = {
+      ...input,
+      id: newId(),
+      commissionCollected: false,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     }
-  }
+    const transactions = await loadTransactions()
+    transactions.push(transaction)
+    await persistSet(STORAGE_KEYS.transactions, transactions)
+    return transaction
+  },
 
-  return Promise.resolve({ previews, alreadyCollected: false })
-}
+  async updateTransaction(id, patch) {
+    const transactions = await loadTransactions()
+    const index = transactions.findIndex((transaction) => transaction.id === id)
+    if (index === -1) return null
+    const month = transactions[index].createdAt.substring(0, 7)
+    if (await isMonthCollected(month)) throw new Error('Commission déjà prélevée pour ce mois')
+    transactions[index] = { ...transactions[index], ...patch, updatedAt: new Date().toISOString() }
+    await persistSet(STORAGE_KEYS.transactions, transactions)
+    return transactions[index]
+  },
 
-export async function collectCommissions(moisAnnee: string): Promise<{ collected: number; total: number }> {
-  const preview = await previewCommissions(moisAnnee)
+  async deleteTransaction(id) {
+    const transactions = await loadTransactions()
+    const index = transactions.findIndex((transaction) => transaction.id === id)
+    if (index === -1) return false
+    const month = transactions[index].createdAt.substring(0, 7)
+    if (await isMonthCollected(month)) throw new Error('Commission déjà prélevée pour ce mois')
+    transactions.splice(index, 1)
+    await persistSet(STORAGE_KEYS.transactions, transactions)
+    return true
+  },
 
-  if (preview.alreadyCollected) {
-    return Promise.resolve({ collected: 0, total: 0 })
-  }
+  async balances(clientId) {
+    const transactions = await loadTransactions()
+    return balancesFromTransactions(transactions.filter((transaction) => transaction.clientId === clientId))
+  },
 
-  let totalCollected = 0
+  async clientsWithBalance() {
+    const [clients, transactions] = await Promise.all([loadClients(), loadTransactions()])
+    const grouped = new Map<string, Transaction[]>()
+    for (const transaction of transactions) {
+      const list = grouped.get(transaction.clientId)
+      if (list) list.push(transaction)
+      else grouped.set(transaction.clientId, [transaction])
+    }
+    return clients.map((client) => ({ ...client, ...balancesFromTransactions(grouped.get(client.id) ?? []) }))
+  },
 
-  for (const item of preview.previews) {
-    // Créer une transaction de retrait avec sourceDestination: COMMISSION_SYSTEM
-    await saveTransaction({
-      clientId: item.client.id,
-      type: 'retrait',
-      montant: item.commission,
-      sourceDestination: 'COMMISSION_SYSTEM',
-      description: `Prélèvement commission - ${moisAnnee}`
+  async commissionConfig() {
+    return loadConfig()
+  },
+
+  async saveCommissionConfig(config) {
+    const error = validateCommissionConfig(config)
+    if (error) throw new Error(error)
+    const sorted = [...config].sort((a, b) => a.montantMin - b.montantMin).map((tranche, index) => ({ ...tranche, ordre: index + 1 }))
+    await persistSet(STORAGE_KEYS.commissionConfig, sorted)
+  },
+
+  async previewCommissions(moisAnnee) {
+    if (await isMonthCollected(moisAnnee)) return { previews: [], alreadyCollected: true }
+    const config = await loadConfig()
+    const clients = await provider.clientsWithBalance()
+    const previews = []
+    for (const client of clients) {
+      if (client.soldeBrut <= 0) continue
+      const { commission, tranche } = commissionForSolde(client.soldeBrut, config)
+      if (commission > 0 && tranche) previews.push({ client, soldeBrut: client.soldeBrut, commission, tranche })
+    }
+    return { previews, alreadyCollected: false }
+  },
+
+  async collectCommissions(moisAnnee) {
+    const { previews, alreadyCollected } = await provider.previewCommissions(moisAnnee)
+    if (alreadyCollected) return { collected: 0, total: 0 }
+    const transactions = await loadTransactions()
+    const commissions = await loadCommissions()
+    const now = new Date().toISOString()
+    let total = 0
+    for (const preview of previews) {
+      const label = `Commission ${moisAnnee}`
+      transactions.push({
+        id: newId(),
+        clientId: preview.client.id,
+        type: 'retrait',
+        montant: preview.commission,
+        description: label,
+        sourceDestination: COMMISSION_SYSTEM,
+        commissionCollected: true,
+        createdAt: now,
+        updatedAt: now,
+      })
+      commissions.push({
+        id: newId(),
+        clientId: preview.client.id,
+        montantTotal: preview.soldeBrut,
+        commission: preview.commission,
+        label,
+        type: 'mensuelle',
+        moisAnnee,
+        createdAt: now,
+        updatedAt: now,
+      })
+      total += preview.commission
+    }
+    await persistSet(STORAGE_KEYS.transactions, transactions)
+    await persistSet(STORAGE_KEYS.commissions, commissions)
+    return { collected: previews.length, total }
+  },
+
+  async commissions(clientId?, moisAnnee?) {
+    const commissions = await loadCommissions()
+    return commissions.filter((commission) => {
+      if (clientId && commission.clientId !== clientId) return false
+      if (moisAnnee && commission.moisAnnee !== moisAnnee) return false
+      return true
     })
+  },
 
-    totalCollected += item.commission
-  }
+  async todayStats() {
+    const today = new Date().toISOString().split('T')[0]
+    const transactions = await loadTransactions()
+    const daily = transactions.filter((transaction) => transaction.createdAt.split('T')[0] === today)
+    return {
+      totalCollected: daily.filter((transaction) => transaction.type === 'depot').reduce((sum, transaction) => sum + transaction.montant, 0),
+      totalTransactions: daily.length,
+    }
+  },
 
-  return Promise.resolve({
-    collected: preview.previews.length,
-    total: totalCollected
-  })
+  async totalBalances() {
+    const clients = await provider.clientsWithBalance()
+    return {
+      totalBrut: clients.reduce((sum, client) => sum + client.soldeBrut, 0),
+      totalNet: clients.reduce((sum, client) => sum + client.soldeNet, 0),
+    }
+  },
+
+  async activeClientsCount() {
+    const limit = Date.now() - 30 * 24 * 60 * 60 * 1000
+    const transactions = await loadTransactions()
+    return new Set(transactions.filter((transaction) => new Date(transaction.createdAt).getTime() > limit).map((transaction) => transaction.clientId)).size
+  },
+
+  async totalCommissionsThisMonth() {
+    const month = new Date().toISOString().substring(0, 7)
+    const commissions = await loadCommissions()
+    return commissions.filter((commission) => commission.moisAnnee === month).reduce((sum, commission) => sum + commission.commission, 0)
+  },
+
+  async exportAll(filter?) {
+    const [clients, transactions, commissions, commissionConfig] = await Promise.all([
+      loadClients(),
+      loadTransactions(),
+      loadCommissions(),
+      loadConfig(),
+    ])
+    const keptTransactions = transactions.filter((transaction) => inExportRange(transaction.createdAt, filter?.from, filter?.to))
+    const keptCommissions = commissions.filter((commission) => inExportRange(commission.createdAt, filter?.from, filter?.to))
+    const payload: FullExport = {
+      clients,
+      transactions: keptTransactions,
+      commissions: keptCommissions,
+      commissionConfig,
+      metadata: {
+        exportDate: new Date().toISOString(),
+        source: 'mobile',
+        version: APP_EXPORT_VERSION,
+        total: clients.length + keptTransactions.length + keptCommissions.length,
+      },
+    }
+    return payload
+  },
 }
 
-export async function getCommissions(clientId?: string, moisAnnee?: string): Promise<Commission[]> {
-  const transactions = await getTransactions()
-
-  // Filter for commission transactions (marked with COMMISSION_SYSTEM source)
-  let commissionTransactions = transactions.filter(
-    t => t.sourceDestination === 'COMMISSION_SYSTEM'
-  )
-
-  // Filter by clientId if provided
-  if (clientId) {
-    commissionTransactions = commissionTransactions.filter(t => t.clientId === clientId)
-  }
-
-  // Filter by moisAnnee if provided
-  if (moisAnnee) {
-    commissionTransactions = commissionTransactions.filter(t => t.createdAt.startsWith(moisAnnee))
-  }
-
-  // Convert transactions to Commission objects
-  const commissions = commissionTransactions.map(t => ({
-    id: t.id,
-    clientId: t.clientId,
-    montantTotal: 0, // We don't have the original balance, approximate with commission amount
-    commission: t.montant,
-    label: t.description || `Commission ${t.createdAt.substring(0, 7)}`,
-    type: 'mensuelle',
-    moisAnnee: t.createdAt.substring(0, 7),
-    createdAt: t.createdAt,
-    updatedAt: t.updatedAt
-  }))
-
-  return Promise.resolve(commissions)
+async function isMonthCollected(moisAnnee: string): Promise<boolean> {
+  const commissions = await loadCommissions()
+  if (commissions.some((commission) => commission.moisAnnee === moisAnnee)) return true
+  const transactions = await loadTransactions()
+  return transactions.some((transaction) => transaction.sourceDestination === COMMISSION_SYSTEM && transaction.createdAt.startsWith(moisAnnee))
 }
 
-export async function getTotalCommissionsThisMonth(): Promise<number> {
-  const currentMonth = new Date().toISOString().substring(0, 7) // YYYY-MM
-  const commissions = await getCommissions(undefined, currentMonth)
-  const total = commissions.reduce((sum, c) => sum + c.commission, 0)
-  return Promise.resolve(total)
+export const initDB = () => provider.init()
+export const generateId = () => newId()
+export const generateMatricule = () => provider.generateMatricule()
+export const getClients = () => provider.clients()
+export const saveClient = (input: Omit<Client, 'id' | 'createdAt' | 'updatedAt'>) => provider.saveClient(input)
+export const importClients = (rows: Array<Partial<Client> & { matricule: string; nom: string; telephone: string }>) => provider.importClients(rows)
+export const getTransactions = (clientId?: string, filter?: TransactionFilter) => provider.transactions(clientId, filter)
+export const saveTransaction = (input: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt' | 'commissionCollected'>) => provider.saveTransaction(input)
+export const updateTransaction = (id: string, patch: Partial<Omit<Transaction, 'id' | 'createdAt'>>) => provider.updateTransaction(id, patch)
+export const deleteTransaction = (id: string) => provider.deleteTransaction(id)
+export const isMonthCommissionsCollected = (moisAnnee: string) => isMonthCollected(moisAnnee)
+export const calculateClientBalances = (clientId: string) => provider.balances(clientId)
+export const calculateClientBalance = async (clientId: string) => (await provider.balances(clientId)).soldeBrut
+export const getClientsWithBalance = () => provider.clientsWithBalance()
+export const getCommissionConfig = () => provider.commissionConfig()
+export const saveCommissionConfig = (config: CommissionConfig[]) => provider.saveCommissionConfig(config)
+export const calculateCommission = (soldeBrut: number, config: CommissionConfig[]) => commissionForSolde(soldeBrut, config)
+export const previewCommissions = (moisAnnee: string) => provider.previewCommissions(moisAnnee)
+export const collectCommissions = (moisAnnee: string) => provider.collectCommissions(moisAnnee)
+export const getCommissions = (clientId?: string, moisAnnee?: string) => provider.commissions(clientId, moisAnnee)
+export const getTodayStats = async () => {
+  const stats = await provider.todayStats()
+  return { ...stats, todayTransactions: await provider.transactions() }
 }
-
-export async function getActiveClientsCount(): Promise<number> {
-  const thirtyDaysAgo = new Date()
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
-
-  const transactions = await getTransactions()
-  const activeClientIds = new Set(
-    transactions
-      .filter(t => new Date(t.createdAt) > thirtyDaysAgo)
-      .map(t => t.clientId)
-  )
-
-  return Promise.resolve(activeClientIds.size)
-}
-
-// EXPORT
-export async function exportAllData(): Promise<{ clients: Client[]; transactions: Transaction[] }> {
-  const clients = await getClients()
-  const transactions = await getTransactions()
-  return Promise.resolve({ clients, transactions })
-}
-
-// Compatibility with old storage API
+export const getTotalClientsBalances = () => provider.totalBalances()
+export const getTotalClientsBalance = async () => (await provider.totalBalances()).totalBrut
+export const getTotalCommissionsThisMonth = () => provider.totalCommissionsThisMonth()
+export const getActiveClientsCount = () => provider.activeClientsCount()
+export const exportAllData = (filter?: ExportFilter) => provider.exportAll(filter)
 export const getExportRecord = async () => null
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export const updateExportRecord = async (_exportDate: string) => { }
-export const getTransactionsForExport = async () => {
-  const transactions = await getTransactions()
-  return Promise.resolve({ transactions })
-}
+export const updateExportRecord = async () => {}
+export const getTransactionsForExport = async () => ({ transactions: await provider.transactions() })
