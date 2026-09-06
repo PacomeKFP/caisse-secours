@@ -283,10 +283,15 @@ export const provider: StorageProvider = {
 
   async previewCommissions(moisAnnee) {
     if (await isMonthCollected(moisAnnee)) return { previews: [], alreadyCollected: true }
-    const config = await loadConfig()
-    const clients = (await provider.clientsWithBalance()).filter((client) => !client.archived)
+    const [config, clients, transactions] = await Promise.all([loadConfig(), provider.clientsWithBalance(), loadTransactions()])
+    const activeInMonth = new Set(
+      transactions
+        .filter(transaction => transaction.sourceDestination !== COMMISSION_SYSTEM && transaction.createdAt.startsWith(moisAnnee))
+        .map(transaction => transaction.clientId),
+    )
     const previews = []
     for (const client of clients) {
+      if (client.archived && !activeInMonth.has(client.id)) continue
       if (client.soldeBrut <= 0) continue
       const { commission, tranche } = commissionForSolde(client.soldeBrut, config)
       if (commission > 0 && tranche) previews.push({ client, soldeBrut: client.soldeBrut, commission, tranche })

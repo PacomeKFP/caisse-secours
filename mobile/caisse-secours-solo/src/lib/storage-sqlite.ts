@@ -614,10 +614,15 @@ export async function previewCommissions(moisAnnee: string): Promise<{
 
     const config = await getCommissionConfig()
     const clients = await getClientsWithBalance()
+    const activeRows = await db.query(
+      "SELECT DISTINCT client_id as clientId FROM transactions WHERE substr(created_at, 1, 7) = ? AND source_destination != 'COMMISSION_SYSTEM'",
+      [moisAnnee],
+    )
+    const activeInMonth = new Set((activeRows.values || []).map(row => String(row.clientId ?? row[0])))
     const previews: CommissionPreview[] = []
 
     for (const client of clients) {
-      if (client.archived || client.soldeBrut <= 0) continue
+      if ((client.archived && !activeInMonth.has(client.id)) || client.soldeBrut <= 0) continue
       const { commission, tranche } = calculateCommission(client.soldeBrut, config)
       if (commission > 0 && tranche) {
         previews.push({ client, soldeBrut: client.soldeBrut, commission, tranche })
