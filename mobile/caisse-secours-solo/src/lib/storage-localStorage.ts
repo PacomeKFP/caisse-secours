@@ -1,7 +1,7 @@
 import type { AppSettings, Client, Commission, CommissionConfig, Transaction } from '../types'
 import { persistGet, persistSet } from './persist'
 import { APP_EXPORT_VERSION, COMMISSION_SYSTEM, STORAGE_KEYS, createDefaultCommissionConfig, generateId as newId, defaultSettings } from './storage-constants'
-import { balancesFromTransactions, commissionForSolde, currentMonth, inExportRange, isStale, lastActivityOf, monthLabel, nextMatricule, nextMonth, validateCommissionConfig } from './domain'
+import { balancesFromTransactions, bucketLabel, commissionForSolde, currentMonth, inExportRange, isStale, lastActivityOf, monthLabel, nextMatricule, nextMonth, validateCommissionConfig } from './domain'
 import { fetchSeedClients, fetchSeedTransactions, migrateLegacyKeys } from './seed'
 import type { ExportFilter, FullExport, StorageProvider, TransactionFilter } from './storage-contract'
 
@@ -404,9 +404,7 @@ export const provider: StorageProvider = {
     let ticketSum30 = 0
     let totalNet = 0
     let totalBrut = 0
-    const perClient = new Map<string, number>()
     const activeIds = new Set<string>()
-    const names = new Map(clients.map((client) => [client.id, client.nom]))
     for (const transaction of transactions) {
       if (transaction.sourceDestination === COMMISSION_SYSTEM) {
         totalNet -= transaction.montant
@@ -420,7 +418,6 @@ export const provider: StorageProvider = {
         if (age <= month) {
           collected30 += transaction.montant
           depots30 += transaction.montant
-          perClient.set(transaction.clientId, (perClient.get(transaction.clientId) ?? 0) + transaction.montant)
         }
         const slot = Math.floor((midnightTime - startOf(transaction.createdAt)) / day)
         if (slot >= 0 && slot < 7) daily7[6 - slot].total += transaction.montant
@@ -433,12 +430,6 @@ export const provider: StorageProvider = {
         transactions30 += 1
         ticketSum30 += transaction.montant
         activeIds.add(transaction.clientId)
-      }
-    }
-    let topCollecteur: { nom: string; total: number } | null = null
-    for (const [clientId, total] of perClient) {
-      if (!topCollecteur || total > topCollecteur.total) {
-        topCollecteur = { nom: names.get(clientId) ?? 'Client', total }
       }
     }
     const currentMonth = new Date().toISOString().substring(0, 7)
@@ -455,8 +446,72 @@ export const provider: StorageProvider = {
       nouveaux30: clients.filter((client) => now - new Date(client.createdAt).getTime() <= month).length,
       actifs30: activeIds.size,
       archives: clients.filter((client) => client.archived).length,
-      topCollecteur,
       daily7,
+    }
+  },
+
+  async periodStats(fromISO, toISO) {
+    const [clients, transactions, commissions] = await Promise.all([loadClients(), loadTransactions(), loadCommissions()])
+    const from = new Date(fromISO).getTime()
+    const to = new Date(toISO).getTime()
+    const span = Math.max(1, to - from)
+    const day = 24 * 60 * 60 * 1000
+    const bucketMs = span <= 1.5 * day ? 6 * 60 * 60 * 1000 : span <= 8 * day ? day : span <= 35 * day ? 3 * day : 7 * day
+    const count = Math.max(1, Math.ceil(span / bucketMs))
+    const buckets = Array.from({ length: count }, (_, index) => ({
+      label: bucketLabel(from + index * bucketMs, bucketMs),
+      total: 0,
+    }))
+    let depots = 0
+    let retraits = 0
+    let txCount = 0
+    const collectedIds = new Set<string>()
+    for (const transaction of transactions) {
+      if (transaction.sourceDestination === COMMISSION_SYSTEM) continue
+      const time = new Date(transaction.createdAt).getTime()
+      if (time < from || time > to) continue
+      txCount += 1
+      if (transaction.type === 'depot') {
+        depots += transaction.montant
+        collectedIds.add(transaction.clientId)
+        const slot = Math.min(count - 1, Math.floor((time - from) / bucketMs))
+        buckets[slot].total += transaction.montant
+      } else {
+        retraits += transaction.montant
+      }
+    }
+    const collectedMonths = new Set<string>()
+    for (const commission of commissions) collectedMonths.add(commission.moisAnnee)
+    for (const transaction of transactions) {
+      if (transaction.sourceDestination === COMMISSION_SYSTEM) collectedMonths.add(transaction.createdAt.substring(0, 7))
+    }
+    const mois = []
+    let cursor = fromISO.substring(0, 7)
+    const last = toISO.substring(0, 7)
+    while (cursor <= last) {
+      mois.push({
+        moisAnnee: cursor,
+        label: monthLabel(cursor),
+        collected: collectedMonths.has(cursor),
+        montant: commissions.filter(commission => commission.moisAnnee === cursor).reduce((sum, commission) => sum + commission.commission, 0),
+      })
+      cursor = nextMonth(cursor)
+    }
+    const preview = await provider.previewCommissions(currentMonth())
+    return {
+      depots,
+      retraits,
+      net: depots - retraits,
+      nouveaux: clients.filter(client => {
+        const created = new Date(client.createdAt).getTime()
+        return created >= from && created <= to
+      }).length,
+      collectes: collectedIds.size,
+      transactions: txCount,
+      theoriques: preview.previews.reduce((sum, item) => sum + item.commission, 0),
+      theoriquesClients: preview.previews.length,
+      mois,
+      series: buckets,
     }
   },
 }
@@ -500,6 +555,7 @@ export const getTodayStats = async () => {
   return { ...stats, todayTransactions: await provider.transactions() }
 }
 export const getInsights = () => provider.insights()
+export const getPeriodStats = (fromISO: string, toISO: string) => provider.periodStats(fromISO, toISO)
 export const getTotalClientsBalances = () => provider.totalBalances()
 export const getTotalClientsBalance = async () => (await provider.totalBalances()).totalBrut
 export const getTotalCommissionsThisMonth = () => provider.totalCommissionsThisMonth()

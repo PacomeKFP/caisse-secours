@@ -152,3 +152,11 @@ export function nextMonth(moisAnnee: string): string {
 export function currentMonth(): string {
   return new Date().toISOString().substring(0, 7)
 }
+
+export function bucketLabel(time: number, bucketMs: number): string {
+  const date = new Date(time)
+  if (bucketMs < 24 * 60 * 60 * 1000) {
+    return `${String(date.getHours()).padStart(2, '0')}h`
+  }
+  return date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })
+}

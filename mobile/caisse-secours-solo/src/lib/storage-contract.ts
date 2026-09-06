@@ -53,6 +53,31 @@ export interface MonthStatus {
   collected: boolean
 }
 
+export interface PeriodPoint {
+  label: string
+  total: number
+}
+
+export interface PeriodMonth {
+  moisAnnee: string
+  label: string
+  collected: boolean
+  montant: number
+}
+
+export interface PeriodStats {
+  depots: number
+  retraits: number
+  net: number
+  nouveaux: number
+  collectes: number
+  transactions: number
+  theoriques: number
+  theoriquesClients: number
+  mois: PeriodMonth[]
+  series: PeriodPoint[]
+}
+
 export interface Insights {
   totalNet: number
   totalBrut: number
@@ -66,7 +91,6 @@ export interface Insights {
   nouveaux30: number
   actifs30: number
   archives: number
-  topCollecteur: { nom: string; total: number } | null
   daily7: DayPoint[]
 }
 
@@ -97,6 +121,7 @@ export interface StorageProvider {
   commissions(clientId?: string, moisAnnee?: string): Promise<Commission[]>
   todayStats(): Promise<TodayStats>
   insights(): Promise<Insights>
+  periodStats(fromISO: string, toISO: string): Promise<PeriodStats>
   totalBalances(): Promise<{ totalBrut: number; totalNet: number }>
   activeClientsCount(): Promise<number>
   totalCommissionsThisMonth(): Promise<number>

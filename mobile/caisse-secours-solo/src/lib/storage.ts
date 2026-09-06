@@ -34,7 +34,8 @@ export {
   getTotalCommissionsThisMonth,
   getActiveClientsCount,
   exportAllData,
-  getInsights
+  getInsights,
+  getPeriodStats
 } from './storage-localStorage'
 
 export type { AppSettings, Client, Transaction, CommissionConfig, Commission, ClientWithBalance, CommissionPreview } from '../types'

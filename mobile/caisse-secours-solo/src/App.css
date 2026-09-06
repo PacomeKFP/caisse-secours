@@ -1316,6 +1316,33 @@ button {
   margin-bottom: 0.9rem;
 }
 
+.chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.chart-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+}
+
+.chart-head strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.month-done {
+  color: var(--primary-dark);
+}
+
+.month-todo {
+  color: var(--accent);
+}
+
 .bar {
   flex: 1;
   display: flex;
