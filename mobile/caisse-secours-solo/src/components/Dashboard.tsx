@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react'
 import { Users, ArrowDownLeft, ReceiptText, Percent } from 'lucide-react'
 import { getTodayStats, getTotalClientsBalances, getActiveClientsCount, getTotalCommissionsThisMonth } from '../lib/storage'
 import type { DashboardStats } from '../types'
-import ExportSection from './ExportSection'
 
 const tiles = [
   { key: 'collected', icon: ArrowDownLeft, label: "Collecté aujourd'hui", tint: '#e3f2ec', color: '#0a5c48' },
@@ -75,7 +74,7 @@ export default function Dashboard() {
             <strong>{formatCurrency(stats.totalBrut)}</strong>
           </div>
           <div className="hero-chip">
-            <span>Collecté jour</span>
+            <span>Collecté aujourd'hui</span>
             <strong>{formatCurrency(stats.totalCollected)}</strong>
           </div>
         </div>
@@ -98,9 +97,6 @@ export default function Dashboard() {
           )
         })}
       </div>
-
-      <p className="section-title">Sauvegarde</p>
-      <ExportSection />
     </div>
   )
 }

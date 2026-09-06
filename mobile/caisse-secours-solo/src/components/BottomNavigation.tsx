@@ -1,4 +1,4 @@
-import { Home, Users, Percent } from 'lucide-react'
+import { Home, Users, Percent, Settings } from 'lucide-react'
 import type { TabType } from '../types'
 
 interface BottomNavigationProps {
@@ -10,7 +10,8 @@ export default function BottomNavigation({ activeTab, onTabChange }: BottomNavig
   const tabs = [
     { id: 'dashboard' as TabType, label: 'Accueil', icon: Home },
     { id: 'clients' as TabType, label: 'Clients', icon: Users },
-    { id: 'commissions' as TabType, label: 'Commissions', icon: Percent },
+    { id: 'commissions' as TabType, label: 'Commis.', icon: Percent },
+    { id: 'settings' as TabType, label: 'Réglages', icon: Settings },
   ]
 
   return (

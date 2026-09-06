@@ -6,6 +6,7 @@ import AddTransactionModal from './components/AddTransactionModal'
 import BottomNavigation from './components/BottomNavigation'
 import Dashboard from './components/Dashboard'
 import CommissionPage from './components/CommissionPage'
+import SettingsPage from './components/SettingsPage'
 import type { Client, TabType } from './types'
 import { saveTransaction, initDB } from './lib/storage'
 import { initPersist } from './lib/persist'
@@ -73,8 +74,10 @@ export default function App() {
           setTransactionClient(client)
           setShowTransactionModal(true)
         }} />
-      ) : (
+      ) : activeTab === 'commissions' ? (
         <CommissionPage />
+      ) : (
+        <SettingsPage />
       )}
 
       {showTransactionModal && transactionClient && (
