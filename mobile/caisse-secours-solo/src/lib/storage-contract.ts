@@ -105,7 +105,7 @@ export interface StorageProvider {
   importSeedClients(): Promise<ImportResult>
   importSeedTransactions(): Promise<ImportResult>
   transactions(clientId?: string, filter?: TransactionFilter): Promise<Transaction[]>
-  saveTransaction(input: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt' | 'commissionCollected' | 'commissionId'>): Promise<Transaction>
+  saveTransaction(input: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt' | 'commissionId'>): Promise<Transaction>
   updateTransaction(id: string, patch: Partial<Pick<Transaction, 'type' | 'montant' | 'description' | 'sourceDestination'>>): Promise<Transaction | null>
   deleteTransaction(id: string): Promise<boolean>
   balances(clientId: string): Promise<Balances>

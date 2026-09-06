@@ -16,7 +16,6 @@ export interface Transaction {
   montant: number
   description?: string
   sourceDestination: string
-  commissionCollected?: boolean
   commissionId?: string | null
   createdAt: string
   updatedAt: string
@@ -29,7 +28,7 @@ export interface AppSettings {
   archiveDelayMonths: number
 }
 
-export interface CommissionConfig extends Record<string, unknown> {
+export interface CommissionConfig {
   id: string
   montantMin: number
   montantMax: number | null   // null = illimité (dernière tranche)

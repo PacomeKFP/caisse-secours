@@ -215,7 +215,6 @@ export const provider: StorageProvider = {
     const transaction: Transaction = {
       ...editable,
       id: newId(),
-      commissionCollected: false,
       commissionId: null,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -334,7 +333,6 @@ export const provider: StorageProvider = {
         montant: preview.commission,
         description: label,
         sourceDestination: COMMISSION_SYSTEM,
-        commissionCollected: true,
         commissionId,
         createdAt: now,
         updatedAt: now,
@@ -670,7 +668,7 @@ export const saveSettings = (settings: AppSettings) => provider.saveSettings(set
 export const importSeedClients = () => provider.importSeedClients()
 export const importSeedTransactions = () => provider.importSeedTransactions()
 export const getTransactions = (clientId?: string, filter?: TransactionFilter) => provider.transactions(clientId, filter)
-export const saveTransaction = (input: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt' | 'commissionCollected' | 'commissionId'>) => provider.saveTransaction(input)
+export const saveTransaction = (input: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt' | 'commissionId'>) => provider.saveTransaction(input)
 export const updateTransaction = (id: string, patch: Partial<Pick<Transaction, 'type' | 'montant' | 'description' | 'sourceDestination'>>) => provider.updateTransaction(id, patch)
 export const deleteTransaction = (id: string) => provider.deleteTransaction(id)
 export const calculateClientBalances = (clientId: string) => provider.balances(clientId)
