@@ -237,6 +237,7 @@ interface RowProps {
 
 function TransactionRow({ transaction, expanded, confirming, onToggle, onEdit, onAskDelete, onCancelDelete, onConfirmDelete }: RowProps) {
   const isCommission = transaction.sourceDestination === 'COMMISSION_SYSTEM'
+  const locked = Boolean(transaction.commissionId)
   const kind = isCommission ? 'commission' : transaction.type
   const Icon = isCommission ? Percent : transaction.type === 'depot' ? ArrowDownLeft : ArrowUpRight
   return (
@@ -251,13 +252,16 @@ function TransactionRow({ transaction, expanded, confirming, onToggle, onEdit, o
             {formatDateTime(transaction.createdAt)}
             {!isCommission && <> · {transaction.sourceDestination}</>}
             {isCommission && <> · Commission</>}
+            {locked && !isCommission && <> · Verrouillée</>}
           </p>
         </div>
       </div>
       {expanded && (
         <div className="row-details" onClick={event => event.stopPropagation()}>
           {transaction.description && <p className="tx-desc">{transaction.description}</p>}
-          {confirming ? (
+          {locked ? (
+            <p className="row-sub">Mois collecté — lecture seule.</p>
+          ) : confirming ? (
             <div className="row-actions" style={{ borderTop: 'none', marginTop: '0.5rem', paddingTop: 0 }}>
               <span className="row-sub" style={{ alignSelf: 'center' }}>Supprimer ?</span>
               <button type="button" className="text-btn danger" onClick={onConfirmDelete}>Confirmer</button>

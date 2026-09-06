@@ -17,6 +17,7 @@ export interface Transaction {
   description?: string
   sourceDestination: string
   commissionCollected?: boolean
+  commissionId?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -39,7 +40,7 @@ export interface CommissionConfig extends Record<string, unknown> {
 export interface Commission {
   id: string
   clientId: string
-  montantTotal: number        // solde brut au moment du calcul
+  montantTotal: number        // dépôts du mois au moment du calcul
   commission: number          // montant prélevé
   label: string               // ex: "Commission 2025-01"
   type: string                // "mensuelle"
@@ -59,7 +60,7 @@ export interface ClientWithBalance extends Client {
 
 export interface CommissionPreview {
   client: Client
-  soldeBrut: number
+  depotsMois: number
   commission: number
   tranche: CommissionConfig
 }

@@ -153,7 +153,7 @@ export default function Dashboard() {
             ? 'Calcul…'
             : stats.theoriquesClients === 0
               ? 'Aucun client éligible pour le moment.'
-              : `Sur ${stats.theoriquesClients} client${stats.theoriquesClients > 1 ? 's' : ''} éligible${stats.theoriquesClients > 1 ? 's' : ''}, hors archivés.`}
+              : `Sur ${stats.theoriquesClients} client${stats.theoriquesClients > 1 ? 's' : ''} avec dépôts ce mois-ci.`}
         </p>
         {(stats?.mois ?? []).map(month => (
           <div className="setting-row" key={month.moisAnnee}>

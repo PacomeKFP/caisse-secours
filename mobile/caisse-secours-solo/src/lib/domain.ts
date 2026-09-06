@@ -188,6 +188,7 @@ export function sanitizeTransaction(raw: unknown, validIds: Set<string>): Transa
       ? normalizeText(row.sourceDestination)
       : 'Recette journalière',
     commissionCollected: row.sourceDestination === COMMISSION_SYSTEM,
+    commissionId: typeof row.commissionId === 'string' ? row.commissionId : null,
     createdAt: parseSeedDate(row.createdAt),
     updatedAt: parseSeedDate(row.updatedAt ?? row.createdAt),
   }

@@ -72,6 +72,8 @@ function pushError(errors: string[], message: string): void {
   else if (errors.length === 20) errors.push('…')
 }
 
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
+
 export const provider: StorageProvider = {
   async init(): Promise<void> {
     migrateLegacyKeys()
@@ -81,6 +83,7 @@ export const provider: StorageProvider = {
       await persistSet(STORAGE_KEYS.commissionConfig, config)
     }
     await normalizeStoredClientDates()
+    await backfillCommissionRefs()
     const settings = await loadSettings()
     if (!settings || !Number.isFinite(settings.archiveDelayMonths)) await persistSet(STORAGE_KEYS.settings, defaultSettings())
     await provider.runAutoArchive()
@@ -208,10 +211,12 @@ export const provider: StorageProvider = {
 
   async saveTransaction(input) {
     if (!Number.isFinite(input.montant) || input.montant <= 0) throw new Error('Montant invalide')
+    const { commissionId: _locked, ...editable } = input as typeof input & { commissionId?: unknown }
     const transaction: Transaction = {
-      ...input,
+      ...editable,
       id: newId(),
       commissionCollected: false,
+      commissionId: null,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     }
@@ -234,9 +239,9 @@ export const provider: StorageProvider = {
     const index = transactions.findIndex((transaction) => transaction.id === id)
     if (index === -1) return null
     const current = transactions[index]
-    if (current.sourceDestination === COMMISSION_SYSTEM) throw new Error('Ligne de commission système non modifiable')
-    if (await isMonthCollected(current.createdAt.substring(0, 7))) throw new Error('Commission déjà prélevée pour ce mois')
-    transactions[index] = { ...current, ...patch, updatedAt: new Date().toISOString() }
+    if (current.commissionId) throw new Error('Transaction verrouillée : mois déjà collecté')
+    const { commissionId: _locked, ...safePatch } = patch as typeof patch & { commissionId?: unknown }
+    transactions[index] = { ...current, ...safePatch, updatedAt: new Date().toISOString() }
     await persistSet(STORAGE_KEYS.transactions, transactions)
     return transactions[index]
   },
@@ -245,9 +250,7 @@ export const provider: StorageProvider = {
     const transactions = await loadTransactions()
     const index = transactions.findIndex((transaction) => transaction.id === id)
     if (index === -1) return false
-    const current = transactions[index]
-    if (current.sourceDestination === COMMISSION_SYSTEM) throw new Error('Ligne de commission système non modifiable')
-    if (await isMonthCollected(current.createdAt.substring(0, 7))) throw new Error('Commission déjà prélevée pour ce mois')
+    if (transactions[index].commissionId) throw new Error('Transaction verrouillée : mois déjà collecté')
     transactions.splice(index, 1)
     await persistSet(STORAGE_KEYS.transactions, transactions)
     return true
@@ -284,20 +287,25 @@ export const provider: StorageProvider = {
   },
 
   async previewCommissions(moisAnnee) {
-    if (await isMonthCollected(moisAnnee)) return { previews: [], alreadyCollected: true }
-    const [config, clients, transactions] = await Promise.all([loadConfig(), provider.clientsWithBalance(), loadTransactions()])
-    const activeInMonth = new Set(
-      transactions
-        .filter(transaction => transaction.sourceDestination !== COMMISSION_SYSTEM && transaction.createdAt.startsWith(moisAnnee))
-        .map(transaction => transaction.clientId),
-    )
-    const previews = []
-    for (const client of clients) {
-      if (client.archived && !activeInMonth.has(client.id)) continue
-      if (client.soldeBrut <= 0) continue
-      const { commission, tranche } = commissionForSolde(client.soldeBrut, config)
-      if (commission > 0 && tranche) previews.push({ client, soldeBrut: client.soldeBrut, commission, tranche })
+    if (!MONTH_RE.test(moisAnnee)) throw new Error('Mois invalide')
+    const [config, clients, transactions] = await Promise.all([loadConfig(), getClients(), loadTransactions()])
+    const byId = new Map(clients.map(client => [client.id, client]))
+    const sums = new Map<string, number>()
+    for (const transaction of transactions) {
+      if (transaction.type !== 'depot' || transaction.sourceDestination === COMMISSION_SYSTEM) continue
+      if (!transaction.createdAt.startsWith(moisAnnee)) continue
+      if (transaction.commissionId) continue
+      sums.set(transaction.clientId, (sums.get(transaction.clientId) ?? 0) + transaction.montant)
     }
+    if (sums.size === 0) return { previews: [], alreadyCollected: true }
+    const previews = []
+    for (const [clientId, depotsMois] of sums) {
+      const client = byId.get(clientId)
+      if (!client || depotsMois <= 0) continue
+      const { commission, tranche } = commissionForSolde(depotsMois, config)
+      if (commission > 0 && tranche) previews.push({ client, depotsMois, commission, tranche })
+    }
+    if (previews.length === 0) return { previews: [], alreadyCollected: true }
     return { previews, alreadyCollected: false }
   },
 
@@ -310,21 +318,31 @@ export const provider: StorageProvider = {
     let total = 0
     for (const preview of previews) {
       const label = `Commission ${moisAnnee}`
+      const commissionId = newId()
+      for (const transaction of transactions) {
+        if (transaction.clientId === preview.client.id &&
+            transaction.sourceDestination !== COMMISSION_SYSTEM &&
+            !transaction.commissionId &&
+            transaction.createdAt.startsWith(moisAnnee)) {
+          transaction.commissionId = commissionId
+        }
+      }
       transactions.push({
-        id: newId(),
+        id: commissionId,
         clientId: preview.client.id,
         type: 'retrait',
         montant: preview.commission,
         description: label,
         sourceDestination: COMMISSION_SYSTEM,
         commissionCollected: true,
+        commissionId,
         createdAt: now,
         updatedAt: now,
       })
       commissions.push({
         id: newId(),
         clientId: preview.client.id,
-        montantTotal: preview.soldeBrut,
+        montantTotal: preview.depotsMois,
         commission: preview.commission,
         label,
         type: 'mensuelle',
@@ -340,24 +358,28 @@ export const provider: StorageProvider = {
   },
 
   async monthStatus() {
-    const [transactions, commissions] = await Promise.all([loadTransactions(), loadCommissions()])
-    const collected = new Set(commissions.map(commission => commission.moisAnnee))
-    const legacyMode = commissions.length === 0
+    const transactions = await loadTransactions()
+    const stats = new Map<string, { deposits: number; unmarked: number }>()
     let oldest: string | null = null
     for (const transaction of transactions) {
-      if (transaction.sourceDestination === COMMISSION_SYSTEM) {
-        if (legacyMode) collected.add(transaction.createdAt.substring(0, 7))
-        continue
-      }
+      if (transaction.sourceDestination === COMMISSION_SYSTEM) continue
       const month = transaction.createdAt.substring(0, 7)
+      if (!MONTH_RE.test(month)) continue
       if (!oldest || month < oldest) oldest = month
+      if (transaction.type !== 'depot') continue
+      const entry = stats.get(month) ?? { deposits: 0, unmarked: 0 }
+      entry.deposits += 1
+      if (!transaction.commissionId) entry.unmarked += 1
+      stats.set(month, entry)
     }
     const start = oldest ?? currentMonth()
     const end = currentMonth()
     const months = []
     let cursor = start
     while (cursor <= end) {
-      months.push({ moisAnnee: cursor, label: monthLabel(cursor), collected: collected.has(cursor) })
+      const entry = stats.get(cursor) ?? { deposits: 0, unmarked: 0 }
+      const pending = entry.unmarked > 0
+      months.push({ moisAnnee: cursor, label: monthLabel(cursor), collected: !pending, pending, deposits: entry.deposits })
       cursor = nextMonth(cursor)
     }
     return months.reverse()
@@ -602,13 +624,37 @@ export const provider: StorageProvider = {
   },
 }
 
-async function isMonthCollected(moisAnnee: string): Promise<boolean> {
-  const commissions = await loadCommissions()
-  if (commissions.some((commission) => commission.moisAnnee === moisAnnee)) return true
-  // Sans aucune ligne de collecte, les lignes système héritées font foi.
-  if (commissions.length > 0) return false
-  const transactions = await loadTransactions()
-  return transactions.some((transaction) => transaction.sourceDestination === COMMISSION_SYSTEM && transaction.createdAt.startsWith(moisAnnee))
+async function backfillCommissionRefs(): Promise<void> {
+  const [transactions, commissions] = await Promise.all([loadTransactions(), loadCommissions()])
+  let touched = false
+  for (const row of commissions) {
+    const recordMonth = row.createdAt.substring(0, 7)
+    const recording = transactions.find(transaction =>
+      transaction.clientId === row.clientId &&
+      transaction.sourceDestination === COMMISSION_SYSTEM &&
+      !transaction.commissionId &&
+      transaction.createdAt.startsWith(recordMonth) &&
+      transaction.montant === row.commission)
+    if (!recording) continue
+    recording.commissionId = recording.id
+    touched = true
+    for (const transaction of transactions) {
+      if (transaction.clientId === row.clientId &&
+          transaction.sourceDestination !== COMMISSION_SYSTEM &&
+          !transaction.commissionId &&
+          transaction.createdAt.startsWith(row.moisAnnee)) {
+        transaction.commissionId = recording.id
+        touched = true
+      }
+    }
+  }
+  for (const transaction of transactions) {
+    if (transaction.sourceDestination === COMMISSION_SYSTEM && !transaction.commissionId) {
+      transaction.commissionId = transaction.id
+      touched = true
+    }
+  }
+  if (touched) await persistSet(STORAGE_KEYS.transactions, transactions)
 }
 
 export const initDB = () => provider.init()
@@ -624,8 +670,8 @@ export const saveSettings = (settings: AppSettings) => provider.saveSettings(set
 export const importSeedClients = () => provider.importSeedClients()
 export const importSeedTransactions = () => provider.importSeedTransactions()
 export const getTransactions = (clientId?: string, filter?: TransactionFilter) => provider.transactions(clientId, filter)
-export const saveTransaction = (input: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt' | 'commissionCollected'>) => provider.saveTransaction(input)
-export const updateTransaction = (id: string, patch: Partial<Omit<Transaction, 'id' | 'createdAt'>>) => provider.updateTransaction(id, patch)
+export const saveTransaction = (input: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt' | 'commissionCollected' | 'commissionId'>) => provider.saveTransaction(input)
+export const updateTransaction = (id: string, patch: Partial<Pick<Transaction, 'type' | 'montant' | 'description' | 'sourceDestination'>>) => provider.updateTransaction(id, patch)
 export const deleteTransaction = (id: string) => provider.deleteTransaction(id)
 export const calculateClientBalances = (clientId: string) => provider.balances(clientId)
 export const getClientsWithBalance = () => provider.clientsWithBalance()

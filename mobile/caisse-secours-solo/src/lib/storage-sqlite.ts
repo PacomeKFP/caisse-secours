@@ -66,6 +66,7 @@ export async function initDB(): Promise<void> {
         montant REAL NOT NULL,
         description TEXT,
         source_destination TEXT NOT NULL,
+        commission_id TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         FOREIGN KEY(client_id) REFERENCES clients(id)
@@ -103,6 +104,7 @@ export async function initDB(): Promise<void> {
     for (const migration of [
       'ALTER TABLE clients ADD COLUMN archived INTEGER NOT NULL DEFAULT 0',
       'ALTER TABLE clients ADD COLUMN archived_at TEXT',
+      'ALTER TABLE transactions ADD COLUMN commission_id TEXT',
     ]) {
       try {
         await db!.execute(migration)
@@ -179,6 +181,8 @@ function rowToTransaction(row: Record<string, unknown>): Transaction {
     montant: row.montant as number,
     description: row.description as string | undefined,
     sourceDestination: row.source_destination as string,
+    commissionCollected: (row.source_destination as string) === 'COMMISSION_SYSTEM',
+    commissionId: (row.commission_id as string | null) ?? null,
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
   }
@@ -459,20 +463,23 @@ export async function getTransactions(
   }
 }
 
-export async function saveTransaction(transaction: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>): Promise<Transaction> {
+export async function saveTransaction(transaction: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt' | 'commissionCollected' | 'commissionId'>): Promise<Transaction> {
   const db = getDB()
   if (!db) throw new Error('Database not initialized')
+  if (!Number.isFinite(transaction.montant) || transaction.montant <= 0) throw new Error('Montant invalide')
   try {
     const newTransaction: Transaction = {
       ...transaction,
       id: generateId(),
+      commissionCollected: false,
+      commissionId: null,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     }
 
     await db.run(
-      `INSERT INTO transactions (id, client_id, type, montant, description, source_destination, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO transactions (id, client_id, type, montant, description, source_destination, commission_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         newTransaction.id,
         newTransaction.clientId,
@@ -480,10 +487,13 @@ export async function saveTransaction(transaction: Omit<Transaction, 'id' | 'cre
         newTransaction.montant,
         newTransaction.description || '',
         newTransaction.sourceDestination,
+        null,
         newTransaction.createdAt,
         newTransaction.updatedAt
       ]
     )
+
+    await db.run('UPDATE clients SET archived = 0, archived_at = NULL, updated_at = ? WHERE id = ? AND archived = 1', [newTransaction.createdAt, newTransaction.clientId])
 
     return newTransaction
   } catch (error) {
@@ -495,49 +505,54 @@ export async function saveTransaction(transaction: Omit<Transaction, 'id' | 'cre
 export async function isMonthCommissionsCollected(moisAnnee: string): Promise<boolean> {
   const db = getDB()
   if (!db) return false
-  const existing = await db.query('SELECT COUNT(*) as count FROM commissions WHERE mois_annee = ?', [moisAnnee])
-  if (Number(existing.values?.[0]?.count ?? 0) > 0) return true
-  const total = await db.query('SELECT COUNT(*) as count FROM commissions')
-  if (Number(total.values?.[0]?.count ?? 0) > 0) return false
-  const legacy = await db.query("SELECT COUNT(*) as count FROM transactions WHERE source_destination = 'COMMISSION_SYSTEM' AND substr(created_at, 1, 7) = ?", [moisAnnee])
-  return Number(legacy.values?.[0]?.count ?? 0) > 0
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(moisAnnee)) return false
+  const pending = await db.query(
+    "SELECT COUNT(*) as count FROM transactions WHERE substr(created_at, 1, 7) = ? AND type = 'depot' AND source_destination != 'COMMISSION_SYSTEM' AND (commission_id IS NULL OR commission_id = '')",
+    [moisAnnee],
+  )
+  return Number(pending.values?.[0]?.count ?? 0) === 0
 }
 
-export async function getMonthStatus(): Promise<Array<{ moisAnnee: string; label: string; collected: boolean }>> {
+export async function getMonthStatus(): Promise<Array<{ moisAnnee: string; label: string; collected: boolean; pending: boolean; deposits: number }>> {
   const db = getDB()
   if (!db) return []
-  const collected = new Set<string>()
-  const done = await db.query('SELECT DISTINCT mois_annee as month FROM commissions')
-  for (const row of done.values || []) collected.add(String(row.month ?? row[0]))
-  const legacyMode = collected.size === 0
-  if (legacyMode) {
-    const legacy = await db.query("SELECT DISTINCT substr(created_at, 1, 7) as month FROM transactions WHERE source_destination = 'COMMISSION_SYSTEM'")
-    for (const row of legacy.values || []) collected.add(String(row.month ?? row[0]))
+  const rows = await db.query("SELECT substr(created_at, 1, 7) as month, COUNT(*) as deposits, SUM(CASE WHEN commission_id IS NULL OR commission_id = '' THEN 1 ELSE 0 END) as unmarked FROM transactions WHERE source_destination != 'COMMISSION_SYSTEM' AND type = 'depot' GROUP BY month")
+  const byMonth = new Map<string, { deposits: number; unmarked: number }>()
+  let oldest = ''
+  for (const row of rows.values || []) {
+    const month = String(row.month ?? row[0] ?? '')
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) continue
+    if (!oldest || month < oldest) oldest = month
+    byMonth.set(month, { deposits: Number(row.deposits ?? 0), unmarked: Number(row.unmarked ?? 0) })
   }
-  const oldest = await db.query("SELECT substr(MIN(created_at), 1, 7) as month FROM transactions WHERE source_destination != 'COMMISSION_SYSTEM'")
-  const start = String(oldest.values?.[0]?.month ?? oldest.values?.[0]?.[0] ?? '') || new Date().toISOString().substring(0, 7)
+  const oldestAll = await db.query("SELECT substr(MIN(created_at), 1, 7) as month FROM transactions WHERE source_destination != 'COMMISSION_SYSTEM'")
+  const oldestTx = String(oldestAll.values?.[0]?.month ?? oldestAll.values?.[0]?.[0] ?? '')
+  if (/^\d{4}-(0[1-9]|1[0-2])$/.test(oldestTx) && (!oldest || oldestTx < oldest)) oldest = oldestTx
+  const start = oldest || new Date().toISOString().substring(0, 7)
   const end = new Date().toISOString().substring(0, 7)
   const result = []
   let cursor = start
   while (cursor <= end) {
-    result.push({ moisAnnee: cursor, label: monthLabel(cursor), collected: collected.has(cursor) })
+    const entry = byMonth.get(cursor) ?? { deposits: 0, unmarked: 0 }
+    const pending = entry.unmarked > 0
+    result.push({ moisAnnee: cursor, label: monthLabel(cursor), collected: !pending, pending, deposits: entry.deposits })
     cursor = nextMonth(cursor)
   }
   return result.reverse()
 }
 
-export async function updateTransaction(id: string, patch: Partial<Omit<Transaction, 'id' | 'createdAt'>>): Promise<Transaction | null> {
+export async function updateTransaction(id: string, patch: Partial<Pick<Transaction, 'type' | 'montant' | 'description' | 'sourceDestination'>>): Promise<Transaction | null> {
   const db = getDB()
   if (!db) throw new Error('Database not initialized')
   const current = await db.query('SELECT * FROM transactions WHERE id = ?', [id])
   const row = current.values?.[0]
   if (!row) return null
   const existing = rowToTransaction(row)
-  if (existing.sourceDestination === 'COMMISSION_SYSTEM') {
-    throw new Error('Ligne de commission système non modifiable')
+  if (existing.commissionId) {
+    throw new Error('Transaction verrouillée : mois déjà collecté')
   }
-  if (await isMonthCommissionsCollected(existing.createdAt.substring(0, 7))) {
-    throw new Error('Commission déjà prélevée pour ce mois')
+  if (patch.montant !== undefined && (!Number.isFinite(patch.montant) || patch.montant <= 0)) {
+    throw new Error('Montant invalide')
   }
   const updated = { ...existing, ...patch, updatedAt: new Date().toISOString() }
   await db.run(
@@ -554,11 +569,8 @@ export async function deleteTransaction(id: string): Promise<boolean> {
   const row = current.values?.[0]
   if (!row) return false
   const existing = rowToTransaction(row)
-  if (existing.sourceDestination === 'COMMISSION_SYSTEM') {
-    throw new Error('Ligne de commission système non modifiable')
-  }
-  if (await isMonthCommissionsCollected(existing.createdAt.substring(0, 7))) {
-    throw new Error('Commission déjà prélevée pour ce mois')
+  if (existing.commissionId) {
+    throw new Error('Transaction verrouillée : mois déjà collecté')
   }
   await db.run('DELETE FROM transactions WHERE id = ?', [id])
   return true
@@ -617,30 +629,28 @@ export async function previewCommissions(moisAnnee: string): Promise<{
   if (!db) return { previews: [], alreadyCollected: false } // Database not available (web platform)
 
   try {
-    const existing = await db.query(
-      'SELECT COUNT(*) as count FROM commissions WHERE mois_annee = ?',
-      [moisAnnee]
-    )
-    const existingCount = Number(existing.values?.[0]?.count ?? existing.values?.[0]?.[0] ?? 0)
-    const alreadyCollected = existingCount > 0
-    if (alreadyCollected) return { previews: [], alreadyCollected: true }
-
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(moisAnnee)) throw new Error('Mois invalide')
     const config = await getCommissionConfig()
-    const clients = await getClientsWithBalance()
-    const activeRows = await db.query(
-      "SELECT DISTINCT client_id as clientId FROM transactions WHERE substr(created_at, 1, 7) = ? AND source_destination != 'COMMISSION_SYSTEM'",
+    const clients = await getClients()
+    const byId = new Map(clients.map(client => [client.id, client]))
+    const sums = await db.query(
+      "SELECT client_id as clientId, SUM(montant) as total FROM transactions WHERE substr(created_at, 1, 7) = ? AND type = 'depot' AND source_destination != 'COMMISSION_SYSTEM' AND (commission_id IS NULL OR commission_id = '') GROUP BY client_id",
       [moisAnnee],
     )
-    const activeInMonth = new Set((activeRows.values || []).map(row => String(row.clientId ?? row[0])))
+    if (!sums.values || sums.values.length === 0) return { previews: [], alreadyCollected: true }
     const previews: CommissionPreview[] = []
 
-    for (const client of clients) {
-      if ((client.archived && !activeInMonth.has(client.id)) || client.soldeBrut <= 0) continue
-      const { commission, tranche } = calculateCommission(client.soldeBrut, config)
+    for (const row of sums.values) {
+      const clientId = String(row.clientId ?? row[0])
+      const depotsMois = Number(row.total ?? row[1] ?? 0)
+      const client = byId.get(clientId)
+      if (!client || depotsMois <= 0) continue
+      const { commission, tranche } = calculateCommission(depotsMois, config)
       if (commission > 0 && tranche) {
-        previews.push({ client, soldeBrut: client.soldeBrut, commission, tranche })
+        previews.push({ client, depotsMois, commission, tranche })
       }
     }
+    if (previews.length === 0) return { previews: [], alreadyCollected: true }
 
     return { previews, alreadyCollected: false }
   } catch (error) {
@@ -657,31 +667,32 @@ export async function collectCommissions(moisAnnee: string): Promise<{
   if (!db) throw new Error('Database not initialized') // Cannot collect on web platform
 
   const { previews, alreadyCollected } = await previewCommissions(moisAnnee)
-  if (alreadyCollected) throw new Error(`Commissions déjà collectées pour ${moisAnnee}`)
+  if (alreadyCollected) return { collected: 0, total: 0 }
   if (previews.length === 0) return { collected: 0, total: 0 }
 
   const now = new Date().toISOString()
-  const [year, month] = moisAnnee.split('-')
-  const monthNames = ['Janvier','Février','Mars','Avril','Mai','Juin',
-                      'Juillet','Août','Septembre','Octobre','Novembre','Décembre']
-  const label = `Commission ${monthNames[parseInt(month) - 1]} ${year}`
+  const label = `Commission ${moisAnnee}`
 
   await db.run('BEGIN TRANSACTION')
   try {
     for (const preview of previews) {
       const commissionId = generateId()
-      const transactionId = generateId()
+
+      await db.run(
+        "UPDATE transactions SET commission_id = ? WHERE client_id = ? AND substr(created_at, 1, 7) = ? AND source_destination != 'COMMISSION_SYSTEM' AND (commission_id IS NULL OR commission_id = '')",
+        [commissionId, preview.client.id, moisAnnee],
+      )
 
       await db.run(
         `INSERT INTO commissions (id, client_id, montant_total, commission, label, type, mois_annee, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, 'mensuelle', ?, ?, ?)`,
-        [commissionId, preview.client.id, preview.soldeBrut, preview.commission, label, moisAnnee, now, now]
+        [generateId(), preview.client.id, preview.depotsMois, preview.commission, label, moisAnnee, now, now]
       )
 
       await db.run(
-        `INSERT INTO transactions (id, client_id, type, montant, description, source_destination, created_at, updated_at)
-         VALUES (?, ?, 'retrait', ?, ?, 'COMMISSION_SYSTEM', ?, ?)`,
-        [transactionId, preview.client.id, preview.commission, label, now, now]
+        `INSERT INTO transactions (id, client_id, type, montant, description, source_destination, commission_id, created_at, updated_at)
+         VALUES (?, ?, 'retrait', ?, ?, 'COMMISSION_SYSTEM', ?, ?, ?)`,
+        [commissionId, preview.client.id, preview.commission, label, commissionId, now, now]
       )
     }
     await db.run('COMMIT')

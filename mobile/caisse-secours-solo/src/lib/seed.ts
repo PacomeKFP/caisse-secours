@@ -28,6 +28,7 @@ function mapTransaction(raw: Record<string, unknown>, clientIds: Set<string>): T
     montant,
     description: description || undefined,
     sourceDestination: normalizeText(String(raw.sourceDestination ?? '')) || 'Recette journalière',
+    commissionId: null,
     createdAt: parseSeedDate(raw.createdAt),
     updatedAt: parseSeedDate(raw.updatedAt),
   }

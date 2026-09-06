@@ -23,14 +23,14 @@ export default function CommissionPreviewModal({ onClose, onCollected }: Props) 
     getMonthStatus()
       .then(status => {
         setMonths(status)
-        const firstPending = status.find(month => !month.collected)
+        const firstPending = status.find(month => month.pending)
         if (firstPending) setMoisAnnee(firstPending.moisAnnee)
       })
       .catch(() => setError('Historique des collectes illisible'))
   }, [])
 
-  const pending = months.filter(month => !month.collected)
-  const collected = months.filter(month => month.collected)
+  const pending = months.filter(month => month.pending)
+  const collected = months.filter(month => month.collected && !month.pending && month.deposits > 0)
 
   const handlePreview = async () => {
     setStep('loading')
@@ -99,20 +99,21 @@ export default function CommissionPreviewModal({ onClose, onCollected }: Props) 
         {step === 'preview' && (
           <>
             <p className="preview-subtitle">Aperçu — {monthLabel(moisAnnee)}</p>
+            <p className="hint-text">Somme des dépôts du mois, retraits non déduits.</p>
             {previews.length === 0 ? (
-              <p>Aucun client éligible (solde insuffisant).</p>
+              <p>Aucun client éligible (dépôts insuffisants).</p>
             ) : (
               <>
                 <div className="preview-table">
                   <div className="preview-header">
                     <span>Client</span>
-                    <span>Solde brut</span>
+                    <span>Dépôts mois</span>
                     <span>Commission</span>
                   </div>
                   {previews.map(p => (
                     <div key={p.client.id} className="preview-row">
                       <span>{p.client.nom}</span>
-                      <span>{p.soldeBrut.toLocaleString('fr-FR')} FCFA</span>
+                      <span>{p.depotsMois.toLocaleString('fr-FR')} FCFA</span>
                       <span className="commission-amount">{p.commission.toLocaleString('fr-FR')} FCFA</span>
                     </div>
                   ))}
