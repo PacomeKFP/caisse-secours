@@ -27,4 +27,5 @@ git push --tags
 ## Historique
 - `solo-v2.0.0` : V2 locale complète (seed manuel, archivage, réglages, export/import, barème officiel, release signée).
 - `solo-v2.0.1` : fix soldes liste après ajout + nouveau logo.
+- `solo-v2.1.0` : commissions aux dépôts avec verrou, parcours clarifié, dropdown périodes, bouton retour, version 2.1.0.
 - `solo-v2.0.1` : fix soldes liste après ajout + nouveau logo.
