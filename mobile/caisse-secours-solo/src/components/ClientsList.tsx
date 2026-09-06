@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Archive, ArchiveRestore, Plus, ChevronRight } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronRight, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ClientWithBalance } from '../types'
 import { archiveClient, getClientsWithBalance, saveClient, unarchiveClient } from '../lib/storage'
@@ -88,18 +88,20 @@ export default function ClientsList({ onSelectClient, onAddTransaction }: Client
       {visible.length === 0 ? (
         <div className="empty-state">
           <h3>{searchTerm ? 'Aucun client trouvé' : segment === 'active' ? 'Aucun client actif' : 'Aucun client archivé'}</h3>
-          <p>{searchTerm ? 'Aucun client ne correspond à votre recherche' : segment === 'active' ? 'Appuyez sur + pour créer un client' : "Les clients inactifs apparaissent ici"}</p>
+          <p>{searchTerm ? 'Aucun client ne correspond à votre recherche' : segment === 'active' ? 'Appuyez sur + pour créer un client' : "Les clients inactifs apparaîtront ici"}</p>
         </div>
       ) : (
-        visible.map(client => (
-          <ClientCard
-            key={client.id}
-            client={client}
-            onSelect={() => onSelectClient(client)}
-            onAddTransaction={() => onAddTransaction(client)}
-            onArchive={() => handleArchive(client)}
-          />
-        ))
+        <div className="group">
+          {visible.map(client => (
+            <ClientRow
+              key={client.id}
+              client={client}
+              onSelect={() => onSelectClient(client)}
+              onAddTransaction={() => onAddTransaction(client)}
+              onArchive={() => handleArchive(client)}
+            />
+          ))}
+        </div>
       )}
 
       <button className="fab" onClick={() => setShowAddModal(true)} aria-label="Ajouter un client">+</button>
@@ -114,63 +116,49 @@ export default function ClientsList({ onSelectClient, onAddTransaction }: Client
   )
 }
 
-interface ClientCardProps {
+interface ClientRowProps {
   client: ClientWithBalance
   onSelect: () => void
   onAddTransaction: () => void
   onArchive: () => void
 }
 
-function ClientCard({ client, onSelect, onAddTransaction, onArchive }: ClientCardProps) {
+function ClientRow({ client, onSelect, onAddTransaction, onArchive }: ClientRowProps) {
   const hue = avatarHue(client.nom)
   return (
-    <article className={`card client-card${client.archived ? ' is-archived' : ''}`} onClick={onSelect}>
-      <div className="client-top">
-        <span className="avatar" style={{ background: `hsl(${hue} 45% 92%)`, color: `hsl(${hue} 55% 28%)` }}>
+    <article className={`group-row${client.archived ? ' dimmed' : ''}`} onClick={onSelect}>
+      <div className="row-main">
+        <span className="avatar" style={{ background: `hsl(${hue} 45% 92%)`, color: `hsl(${hue} 55% 28%)` }} aria-hidden>
           {initials(client.nom)}
         </span>
-        <div className="client-title">
-          <h3 className="client-name">{client.nom}</h3>
-          <div className="client-tags">
-            <span className="client-matricule">{client.matricule}</span>
-            {client.archived && <span className="archived-badge">Archivé</span>}
-          </div>
-        </div>
-        <ChevronRight size={18} className="client-chevron" aria-hidden />
-      </div>
-
-      <div className="client-meta">
-        <span>{client.telephone}</span>
-        <span aria-hidden>·</span>
-        <span className={client.archived ? '' : 'activity'}>{relativeDate(client.lastActivityAt)}</span>
-      </div>
-
-      <div className="client-balance">
-        <div>
-          <p className="balance-label">Solde net</p>
-          <p className={`balance-value${client.soldeNet < 0 ? ' negative' : ''}`}>
-            {client.soldeNet.toLocaleString('fr-FR')} FCFA
+        <div className="row-text">
+          <p className="row-title">{client.nom}</p>
+          <p className="row-sub">
+            <span className="mono">{client.matricule}</span> · {client.telephone} · {relativeDate(client.lastActivityAt)}
           </p>
-          {client.totalCommissions > 0 && (
-            <p className="solde-brut">Brut : {client.soldeBrut.toLocaleString('fr-FR')} FCFA</p>
-          )}
         </div>
-        <div className="client-actions" onClick={event => event.stopPropagation()}>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={onArchive}
-            title={client.archived ? 'Restaurer' : 'Archiver'}
-            aria-label={client.archived ? `Restaurer ${client.nom}` : `Archiver ${client.nom}`}
-          >
-            {client.archived ? <ArchiveRestore size={18} /> : <Archive size={18} />}
+        <div className="row-trailing">
+          <span className={`row-amount${client.soldeNet < 0 ? ' down' : ' up'}`}>
+            {client.soldeNet.toLocaleString('fr-FR')} <small>FCFA</small>
+          </span>
+          <ChevronRight size={18} className="row-chevron" aria-hidden />
+        </div>
+      </div>
+      <div className="row-actions" onClick={event => event.stopPropagation()}>
+        {!client.archived && (
+          <button type="button" className="text-btn" onClick={onAddTransaction}>
+            <Plus size={16} aria-hidden /> Opération
           </button>
-          {!client.archived && (
-            <button type="button" className="btn-transaction inline" onClick={onAddTransaction}>
-              <Plus size={16} aria-hidden /> Transaction
-            </button>
-          )}
-        </div>
+        )}
+        <button
+          type="button"
+          className="text-btn plain"
+          onClick={onArchive}
+          aria-label={client.archived ? `Restaurer ${client.nom}` : `Archiver ${client.nom}`}
+        >
+          {client.archived ? <ArchiveRestore size={17} aria-hidden /> : <Archive size={17} aria-hidden />}
+          {client.archived ? 'Restaurer' : 'Archiver'}
+        </button>
       </div>
     </article>
   )

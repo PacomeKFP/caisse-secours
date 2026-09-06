@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { ArrowDownLeft, ArrowLeft, ArrowUpDown, ArrowUpRight, Pencil, Percent, Trash2 } from 'lucide-react'
+import { ArrowDownLeft, ArrowLeft, ArrowUpDown, ArrowUpRight, Percent } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Client, Transaction } from '../types'
 import { getTransactions, saveTransaction, calculateClientBalances, updateTransaction, deleteTransaction } from '../lib/storage'
@@ -175,19 +175,21 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
         ) : (
           <>
             <h2 className="clients-header">Transactions<span className="count-badge">{transactions.length}</span></h2>
-            {transactions.map(transaction => (
-              <TransactionRow
-                key={transaction.id}
-                transaction={transaction}
-                expanded={expandedTransactionId === transaction.id}
-                confirming={deletingTransactionId === transaction.id}
-                onToggle={() => setExpandedTransactionId(expandedTransactionId === transaction.id ? null : transaction.id)}
-                onEdit={() => setEditingTransaction(transaction)}
-                onAskDelete={() => setDeletingTransactionId(transaction.id)}
-                onCancelDelete={() => setDeletingTransactionId(null)}
-                onConfirmDelete={() => handleDeleteTransaction(transaction.id)}
-              />
-            ))}
+            <div className="group">
+              {transactions.map(transaction => (
+                <TransactionRow
+                  key={transaction.id}
+                  transaction={transaction}
+                  expanded={expandedTransactionId === transaction.id}
+                  confirming={deletingTransactionId === transaction.id}
+                  onToggle={() => setExpandedTransactionId(expandedTransactionId === transaction.id ? null : transaction.id)}
+                  onEdit={() => setEditingTransaction(transaction)}
+                  onAskDelete={() => setDeletingTransactionId(transaction.id)}
+                  onCancelDelete={() => setDeletingTransactionId(null)}
+                  onConfirmDelete={() => handleDeleteTransaction(transaction.id)}
+                />
+              ))}
+            </div>
           </>
         )}
       </div>
@@ -232,39 +234,37 @@ function TransactionRow({ transaction, expanded, confirming, onToggle, onEdit, o
   const kind = isCommission ? 'commission' : transaction.type
   const Icon = isCommission ? Percent : transaction.type === 'depot' ? ArrowDownLeft : ArrowUpRight
   return (
-    <article className={`tx-row${expanded ? ' expanded' : ''}`} onClick={confirming ? undefined : onToggle}>
-      <span className={`tx-icon ${kind}`} aria-hidden>
-        <Icon size={18} />
-      </span>
-      <div className="tx-main">
-        <p className={`tx-amount ${kind}`}>{formatSigned(transaction.montant, transaction.type)} <small>FCFA</small></p>
-        <p className="tx-meta">
-          {formatDateTime(transaction.createdAt)}
-          {!isCommission && <> · {transaction.sourceDestination}</>}
-          {isCommission && <span className="badge-commission">Commission</span>}
-        </p>
-        {expanded && (
-          <div className="tx-details" onClick={event => event.stopPropagation()}>
-            {transaction.description && <p className="tx-desc">{transaction.description}</p>}
-            {confirming ? (
-              <div className="tx-confirm">
-                <span>Supprimer ?</span>
-                <button type="button" className="btn-danger-sm" onClick={onConfirmDelete}>Confirmer</button>
-                <button type="button" className="btn-ghost-sm" onClick={onCancelDelete}>Annuler</button>
-              </div>
-            ) : (
-              <div className="tx-actions">
-                <button type="button" className="icon-btn" onClick={onEdit} title="Modifier" aria-label="Modifier la transaction">
-                  <Pencil size={17} />
-                </button>
-                <button type="button" className="icon-btn danger" onClick={onAskDelete} title="Supprimer" aria-label="Supprimer la transaction">
-                  <Trash2 size={17} />
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+    <article className="group-row" onClick={confirming ? undefined : onToggle}>
+      <div className="row-main">
+        <span className={`soft-check ${kind}`} aria-hidden>
+          <Icon size={19} />
+        </span>
+        <div className="row-text">
+          <p className={`row-amount ${kind}`}>{formatSigned(transaction.montant, transaction.type)} <small>FCFA</small></p>
+          <p className="row-sub">
+            {formatDateTime(transaction.createdAt)}
+            {!isCommission && <> · {transaction.sourceDestination}</>}
+            {isCommission && <> · Commission</>}
+          </p>
+        </div>
       </div>
+      {expanded && (
+        <div className="row-details" onClick={event => event.stopPropagation()}>
+          {transaction.description && <p className="tx-desc">{transaction.description}</p>}
+          {confirming ? (
+            <div className="row-actions" style={{ borderTop: 'none', marginTop: '0.5rem', paddingTop: 0 }}>
+              <span className="row-sub" style={{ alignSelf: 'center' }}>Supprimer ?</span>
+              <button type="button" className="text-btn danger" onClick={onConfirmDelete}>Confirmer</button>
+              <button type="button" className="text-btn plain" onClick={onCancelDelete}>Annuler</button>
+            </div>
+          ) : (
+            <div className="row-actions" style={{ borderTop: 'none', marginTop: '0.5rem', paddingTop: 0 }}>
+              <button type="button" className="text-btn" onClick={onEdit}>Modifier</button>
+              <button type="button" className="text-btn danger" onClick={onAskDelete}>Supprimer</button>
+            </div>
+          )}
+        </div>
+      )}
     </article>
   )
 }
