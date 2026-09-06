@@ -21,6 +21,7 @@ export default function App() {
   const [transactionClient, setTransactionClient] = useState<Client | null>(null)
   const [dbReady, setDbReady] = useState(false)
   const [bootLabel, setBootLabel] = useState('Initialisation de l\'application...')
+  const [clientsTick, setClientsTick] = useState(0)
   const { y } = useScrollState()
 
   useEffect(() => {
@@ -53,6 +54,7 @@ export default function App() {
       await saveTransaction({ ...transactionData, clientId: transactionClient.id })
       setShowTransactionModal(false)
       setTransactionClient(null)
+      setClientsTick(tick => tick + 1)
     } catch (error) {
       console.error('Failed to save transaction:', error)
     }
@@ -74,10 +76,14 @@ export default function App() {
       ) : activeTab === 'dashboard' ? (
         <Dashboard />
       ) : activeTab === 'clients' ? (
-        <ClientsList onSelectClient={setSelectedClient} onAddTransaction={(client) => {
-          setTransactionClient(client)
-          setShowTransactionModal(true)
-        }} />
+        <ClientsList
+          refreshTick={clientsTick}
+          onSelectClient={setSelectedClient}
+          onAddTransaction={(client) => {
+            setTransactionClient(client)
+            setShowTransactionModal(true)
+          }}
+        />
       ) : activeTab === 'commissions' ? (
         <CommissionPage />
       ) : (

@@ -7,13 +7,14 @@ import { avatarHue, initials, relativeDate } from '../lib/domain'
 import AddClientModal from './AddClientModal'
 
 interface ClientsListProps {
+  refreshTick: number
   onSelectClient: (client: ClientWithBalance) => void
   onAddTransaction: (client: ClientWithBalance) => void
 }
 
 type Segment = 'active' | 'archived'
 
-export default function ClientsList({ onSelectClient, onAddTransaction }: ClientsListProps) {
+export default function ClientsList({ refreshTick, onSelectClient, onAddTransaction }: ClientsListProps) {
   const [clients, setClients] = useState<ClientWithBalance[]>([])
   const [searchTerm, setSearchTerm] = useState('')
   const [segment, setSegment] = useState<Segment>('active')
@@ -23,7 +24,7 @@ export default function ClientsList({ onSelectClient, onAddTransaction }: Client
 
   useEffect(() => {
     refresh()
-  }, [])
+  }, [refreshTick])
 
   const handleAddClient = async (clientData: { matricule: string; nom: string; telephone: string }) => {
     try {
