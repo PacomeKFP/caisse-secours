@@ -1,9 +1,13 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, type ReactNode } from 'react'
+import { Archive, ChevronDown, Database, Info, RefreshCw, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { getClients, getInsights, getSettings, getTransactions, importSeedClients, importSeedTransactions, saveSettings, runAutoArchive } from '../lib/storage'
 import ExportSection from './ExportSection'
 
+type SectionId = 'backup' | 'sync' | 'archive' | 'data'
+
 export default function SettingsPage() {
+  const [open, setOpen] = useState<SectionId>('backup')
   const [delay, setDelay] = useState(3)
   const [archived, setArchived] = useState(0)
   const [actives, setActives] = useState(0)
@@ -27,6 +31,8 @@ export default function SettingsPage() {
   }
 
   useEffect(refresh, [])
+
+  const toggle = (id: SectionId) => setOpen(open === id ? open : id)
 
   const changeDelay = async (next: number) => {
     const clamped = Math.min(12, Math.max(1, next))
@@ -70,15 +76,28 @@ export default function SettingsPage() {
     <div className="sync-page">
       <div className="sync-header">
         <h1>Réglages</h1>
-        <p>Sauvegarde, archivage et données</p>
+        <p>Sauvegarde, synchronisation, archivage</p>
       </div>
 
-      <p className="section-title">Sauvegarde</p>
-      <ExportSection />
+      <Section
+        id="backup"
+        icon={<Save size={19} aria-hidden />}
+        title="Sauvegarde"
+        hint="Exporte clients, transactions, commissions et barème dans un seul fichier daté, avec filtre par période."
+        open={open}
+        onToggle={toggle}
+      >
+        <ExportSection />
+      </Section>
 
-      <p className="section-title">Synchronisation</p>
-      <div className="card" style={{ cursor: 'default' }}>
-        <p>Données embarquées dans l'application. L'import ne crée aucun doublon.</p>
+      <Section
+        id="sync"
+        icon={<RefreshCw size={19} aria-hidden />}
+        title="Synchronisation"
+        hint="Recharge les données de référence embarquées. L'import ignore ce qui existe déjà, aucun doublon possible."
+        open={open}
+        onToggle={toggle}
+      >
         <div className="setting-row">
           <span>Clients en base</span>
           <strong>{clientCount}</strong>
@@ -95,11 +114,16 @@ export default function SettingsPage() {
             {syncing === 'transactions' ? 'Import…' : 'Importer transactions'}
           </button>
         </div>
-      </div>
+      </Section>
 
-      <p className="section-title">Archivage automatique</p>
-      <div className="card" style={{ cursor: 'default' }}>
-        <p>Les clients sans activité depuis ce délai sont archivés. Une nouvelle transaction les réactive.</p>
+      <Section
+        id="archive"
+        icon={<Archive size={19} aria-hidden />}
+        title="Archivage"
+        hint="Les clients sans activité depuis le délai sont rangés aux archives. Une nouvelle transaction les réactive aussitôt."
+        open={open}
+        onToggle={toggle}
+      >
         <div className="setting-row">
           <span>Délai d'inactivité</span>
           <div className="stepper">
@@ -115,10 +139,16 @@ export default function SettingsPage() {
         <button type="button" className="btn btn-secondary" onClick={archiveNow} disabled={busy} style={{ width: '100%', marginTop: '0.75rem' }}>
           {busy ? 'Archivage…' : 'Archiver maintenant'}
         </button>
-      </div>
+      </Section>
 
-      <p className="section-title">Données</p>
-      <div className="card" style={{ cursor: 'default' }}>
+      <Section
+        id="data"
+        icon={<Database size={19} aria-hidden />}
+        title="Données"
+        hint="Vue synthétique de l'activité récente sur cet appareil."
+        open={open}
+        onToggle={toggle}
+      >
         <div className="setting-row">
           <span>Clients actifs (30 j)</span>
           <strong>{actives}</strong>
@@ -131,7 +161,40 @@ export default function SettingsPage() {
           <span>Version</span>
           <strong>2.0</strong>
         </div>
-      </div>
+      </Section>
+    </div>
+  )
+}
+
+interface SectionProps {
+  id: SectionId
+  icon: ReactNode
+  title: string
+  hint: string
+  open: SectionId
+  onToggle: (id: SectionId) => void
+  children: ReactNode
+}
+
+function Section({ id, icon, title, hint, open, onToggle, children }: SectionProps) {
+  const expanded = open === id
+  return (
+    <div className="card accordion" style={{ cursor: 'default' }}>
+      <button
+        type="button"
+        className="accordion-head"
+        aria-expanded={expanded}
+        onClick={() => onToggle(id)}
+      >
+        <span className="accordion-title">{icon}{title}</span>
+        <ChevronDown size={20} aria-hidden className={`accordion-chevron${expanded ? ' open' : ''}`} />
+      </button>
+      {expanded && (
+        <div className="accordion-body">
+          <p className="helper"><Info size={14} aria-hidden />{hint}</p>
+          {children}
+        </div>
+      )}
     </div>
   )
 }

@@ -1378,6 +1378,71 @@ button {
   margin-bottom: 0.75rem;
 }
 
+.accordion {
+  padding: 0.4rem 1rem;
+}
+
+.accordion-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  background: none;
+  border: none;
+  padding: 0.8rem 0.25rem;
+  cursor: pointer;
+  font-family: inherit;
+  min-height: 56px;
+}
+
+.accordion-title {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.accordion-title svg {
+  color: var(--primary-dark);
+}
+
+.accordion-chevron {
+  color: var(--ink-3);
+  transition: transform 0.2s ease;
+  flex-shrink: 0;
+}
+
+.accordion-chevron.open {
+  transform: rotate(180deg);
+}
+
+.accordion-body {
+  border-top: 1px solid var(--line);
+  padding: 0.85rem 0.25rem 1rem;
+}
+
+.helper {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--ink-2);
+  background: #f2f4f7;
+  border-radius: 10px;
+  padding: 0.65rem 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+.helper svg {
+  flex-shrink: 0;
+  margin-top: 0.15rem;
+  color: var(--primary-dark);
+}
+
 .top-card {
   display: flex;
   align-items: center;
