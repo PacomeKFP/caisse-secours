@@ -5,11 +5,11 @@ import type { Insights, PeriodStats } from '../lib/storage-contract'
 
 type Period = 'day' | 'week' | 'month' | 'quarter'
 
-const periods: Array<{ id: Period; label: string }> = [
-  { id: 'day', label: '1 J' },
-  { id: 'week', label: '7 J' },
-  { id: 'month', label: '30 J' },
-  { id: 'quarter', label: '3 M' },
+const periods: Array<{ id: Period; label: string; hint: string }> = [
+  { id: 'day', label: '1 J', hint: "aujourd'hui" },
+  { id: 'week', label: '7 J', hint: '7 derniers jours' },
+  { id: 'month', label: '30 J', hint: '30 derniers jours' },
+  { id: 'quarter', label: '3 M', hint: '3 derniers mois' },
 ]
 
 function rangeFor(period: Period): { from: string; to: string; label: string } {
@@ -52,7 +52,14 @@ export default function Dashboard() {
 
   const money = (amount: number) => `${amount.toLocaleString('fr-FR')} FCFA`
   const range = rangeFor(period)
-  const max = Math.max(1, ...(stats?.series.map(point => point.total) ?? [1]))
+  const series = stats?.series ?? []
+  const max = Math.max(1, ...series.map(point => point.total))
+  const step = Math.max(1, Math.ceil(series.length / 6))
+  const peak = series.reduce<{ total: number; label: string }>(
+    (best, point) => (point.total > best.total ? point : best),
+    { total: 0, label: '' },
+  )
+  const average = series.length === 0 ? 0 : Math.round((stats?.depots ?? 0) / series.length)
 
   const values: Record<string, string> = {
     depots: money(stats?.depots ?? 0),
@@ -93,19 +100,13 @@ export default function Dashboard() {
       </div>
 
       <p className="section-title">Période</p>
-      <div className="segmented" role="tablist" aria-label="Choisir la période">
-        {periods.map(item => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={period === item.id}
-            className={period === item.id ? 'active' : ''}
-            onClick={() => setPeriod(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
+      <div className="form-group" style={{ marginBottom: '0.75rem' }}>
+        <label htmlFor="period-select">Période analysée</label>
+        <select id="period-select" value={period} onChange={event => setPeriod(event.target.value as Period)}>
+          {periods.map(item => (
+            <option key={item.id} value={item.id}>{item.label} — {item.hint}</option>
+          ))}
+        </select>
       </div>
 
       <div className="card" style={{ cursor: 'default' }}>
@@ -113,16 +114,19 @@ export default function Dashboard() {
           <h3>{range.label}</h3>
           <strong>{money(stats?.depots ?? 0)}</strong>
         </div>
-        <div className="chart" role="img" aria-label={range.label}>
-          {(stats?.series ?? []).map((point, index) => (
-            <div className="bar" key={index} title={`${point.label} : ${money(point.total)}`}>
+        <div className="chart" role="img" aria-label={`${range.label} : total ${money(stats?.depots ?? 0)}`}>
+          {series.map((point, index) => (
+            <div className="bar" key={`${point.label}-${index}`} title={`${point.label} : ${money(point.total)}`}>
               <div className="bar-track">
                 <div className="bar-fill" style={{ height: `${Math.max(4, Math.round((point.total / max) * 100))}%` }} />
               </div>
-              <span>{point.label}</span>
+              <span>{index % step === 0 || index === series.length - 1 ? point.label : ''}</span>
             </div>
           ))}
         </div>
+        <p className="hint-text" style={{ marginBottom: 0 }}>
+          Moyenne {money(average)} par barre{peak.label ? ` · Pic ${money(peak.total)} (${peak.label})` : ''}
+        </p>
       </div>
 
       <div className="stats-grid">
