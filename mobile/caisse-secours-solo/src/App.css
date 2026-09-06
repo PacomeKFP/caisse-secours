@@ -1296,6 +1296,88 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+.chart {
+  display: flex;
+  gap: 0.4rem;
+  align-items: stretch;
+  margin-bottom: 0.9rem;
+}
+
+.bar {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.bar-track {
+  height: 88px;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  background: #f2f4f7;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.bar-fill {
+  width: 100%;
+  background: linear-gradient(180deg, #12a37e, var(--primary-dark));
+  border-radius: 8px 8px 0 0;
+  min-height: 4px;
+}
+
+.bar span {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--ink-3);
+  text-transform: capitalize;
+}
+
+.flux-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.flux-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--danger-tint);
+  overflow: hidden;
+}
+
+.flux-depots {
+  height: 100%;
+  background: var(--primary);
+  border-radius: 999px;
+}
+
+.top-card {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  border-left: 4px solid var(--accent);
+}
+
+.top-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 15px;
+  background: var(--accent-tint);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
 .modal-handle {
   width: 40px;
   height: 4px;

@@ -1,54 +1,38 @@
 import { useState, useEffect } from 'react'
-import { Users, ArrowDownLeft, ReceiptText, Percent } from 'lucide-react'
-import { getTodayStats, getTotalClientsBalances, getActiveClientsCount, getTotalCommissionsThisMonth } from '../lib/storage'
-import type { DashboardStats } from '../types'
+import { ArrowDownLeft, Percent, ReceiptText, Trophy, UserPlus, Users, Wallet } from 'lucide-react'
+import { getInsights } from '../lib/storage'
+import type { Insights } from '../lib/storage-contract'
 
 const tiles = [
-  { key: 'collected', icon: ArrowDownLeft, label: "Collecté aujourd'hui", tint: '#e3f2ec', color: '#0a5c48' },
-  { key: 'transactions', icon: ReceiptText, label: "Transactions aujourd'hui", tint: '#e8effd', color: '#175cd3' },
-  { key: 'active', icon: Users, label: 'Clients actifs', tint: '#f2f4f7', color: '#344054' },
-  { key: 'commissions', icon: Percent, label: 'Commissions ce mois', tint: '#faf3e3', color: '#93370d' },
+  { key: 'collected7', icon: ArrowDownLeft, label: 'Collecté · 7 j', tint: '#e3f2ec', color: '#0a5c48', money: true },
+  { key: 'ticket', icon: Wallet, label: 'Ticket moyen · 30 j', tint: '#e8effd', color: '#175cd3', money: true },
+  { key: 'transactions', icon: ReceiptText, label: 'Transactions · 30 j', tint: '#f2f4f7', color: '#344054', money: false },
+  { key: 'active', icon: Users, label: 'Clients actifs · 30 j', tint: '#f2f4f7', color: '#344054', money: false },
+  { key: 'new', icon: UserPlus, label: 'Nouveaux · 30 j', tint: '#e8effd', color: '#175cd3', money: false },
+  { key: 'commissions', icon: Percent, label: 'Commissions ce mois', tint: '#faf3e3', color: '#93370d', money: true },
 ] as const
 
 export default function Dashboard() {
-  const [stats, setStats] = useState<DashboardStats>({
-    totalCollected: 0,
-    totalTransactions: 0,
-    totalBrut: 0,
-    totalNet: 0,
-    activeClients: 0,
-    totalCommissionsThisMonth: 0,
-  })
+  const [insights, setInsights] = useState<Insights | null>(null)
 
   useEffect(() => {
-    Promise.all([
-      getTodayStats(),
-      getTotalClientsBalances(),
-      getActiveClientsCount(),
-      getTotalCommissionsThisMonth(),
-    ])
-      .then(([todayStats, balances, activeClients, totalCommissionsThisMonth]) => {
-        setStats({
-          totalCollected: todayStats.totalCollected,
-          totalTransactions: todayStats.totalTransactions,
-          totalBrut: balances.totalBrut,
-          totalNet: balances.totalNet,
-          activeClients,
-          totalCommissionsThisMonth,
-        })
-      })
-      .catch(err => {
-        console.error('Failed to load dashboard stats:', err)
-      })
+    getInsights().then(setInsights).catch(error => console.error('Failed to load insights:', error))
   }, [])
 
-  const formatCurrency = (amount: number) => amount.toLocaleString('fr-FR') + ' FCFA'
+  const money = (amount: number) => `${amount.toLocaleString('fr-FR')} FCFA`
+  const collected7 = insights?.collected7 ?? 0
+  const collectedDay = insights ? insights.daily7[6].total : 0
+  const maxDay = Math.max(1, ...(insights?.daily7.map(day => day.total) ?? [1]))
+  const fluxTotal = (insights?.depots30 ?? 0) + (insights?.retraits30 ?? 0)
+  const depotShare = fluxTotal === 0 ? 50 : Math.round(((insights?.depots30 ?? 0) / fluxTotal) * 100)
 
   const values: Record<string, string> = {
-    collected: formatCurrency(stats.totalCollected),
-    transactions: stats.totalTransactions.toString(),
-    active: stats.activeClients.toString(),
-    commissions: formatCurrency(stats.totalCommissionsThisMonth),
+    collected7: money(collected7),
+    ticket: money(insights?.ticketMoyen30 ?? 0),
+    transactions: (insights?.transactions30 ?? 0).toString(),
+    active: (insights?.actifs30 ?? 0).toString(),
+    new: (insights?.nouveaux30 ?? 0).toString(),
+    commissions: money(insights?.commissionsMois ?? 0),
   }
 
   return (
@@ -67,16 +51,37 @@ export default function Dashboard() {
 
       <div className="hero">
         <p className="hero-label">Trésorerie nette</p>
-        <p className="hero-value">{formatCurrency(stats.totalNet)}</p>
+        <p className="hero-value">{money(insights?.totalNet ?? 0)}</p>
         <div className="hero-row">
           <div className="hero-chip">
             <span>Brut total</span>
-            <strong>{formatCurrency(stats.totalBrut)}</strong>
+            <strong>{money(insights?.totalBrut ?? 0)}</strong>
           </div>
           <div className="hero-chip">
-            <span>Collecté aujourd'hui</span>
-            <strong>{formatCurrency(stats.totalCollected)}</strong>
+            <span>Collecté jour</span>
+            <strong>{money(collectedDay)}</strong>
           </div>
+        </div>
+      </div>
+
+      <p className="section-title">7 derniers jours</p>
+      <div className="card" style={{ cursor: 'default' }}>
+        <div className="chart" role="img" aria-label="Dépôts des 7 derniers jours">
+          {(insights?.daily7 ?? []).map((day, index) => (
+            <div className="bar" key={index}>
+              <div className="bar-track">
+                <div className="bar-fill" style={{ height: `${Math.max(4, Math.round((day.total / maxDay) * 100))}%` }} />
+              </div>
+              <span>{day.label}</span>
+            </div>
+          ))}
+        </div>
+        <div className="flux-row">
+          <span>Dépôts 30 j · {money(insights?.depots30 ?? 0)}</span>
+          <div className="flux-bar" aria-hidden>
+            <div className="flux-depots" style={{ width: `${depotShare}%` }} />
+          </div>
+          <span>Retraits 30 j · {money(insights?.retraits30 ?? 0)}</span>
         </div>
       </div>
 
@@ -97,6 +102,21 @@ export default function Dashboard() {
           )
         })}
       </div>
+
+      {insights?.topCollecteur && (
+        <>
+          <p className="section-title">Top collecteur · 30 j</p>
+          <div className="card top-card" style={{ cursor: 'default' }}>
+            <span className="top-icon" aria-hidden>
+              <Trophy size={20} />
+            </span>
+            <div>
+              <h3>{insights.topCollecteur.nom}</h3>
+              <p>{money(insights.topCollecteur.total)} déposés</p>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   )
 }

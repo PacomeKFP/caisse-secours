@@ -337,7 +337,7 @@ export const provider: StorageProvider = {
   },
 
   async insights() {
-    const [clients, transactions] = await Promise.all([loadClients(), loadTransactions()])
+    const [clients, transactions, commissions] = await Promise.all([loadClients(), loadTransactions(), loadCommissions()])
     const now = Date.now()
     const day = 24 * 60 * 60 * 1000
     const month = 30 * day
@@ -401,6 +401,7 @@ export const provider: StorageProvider = {
         topCollecteur = { nom: names.get(clientId) ?? 'Client', total }
       }
     }
+    const currentMonth = new Date().toISOString().substring(0, 7)
     return {
       totalNet,
       totalBrut,
@@ -408,6 +409,7 @@ export const provider: StorageProvider = {
       collected30,
       depots30,
       retraits30,
+      commissionsMois: commissions.filter(commission => commission.moisAnnee === currentMonth).reduce((sum, commission) => sum + commission.commission, 0),
       transactions30,
       ticketMoyen30: transactions30 === 0 ? 0 : Math.round(ticketSum30 / transactions30),
       nouveaux30: clients.filter((client) => now - new Date(client.createdAt).getTime() <= month).length,

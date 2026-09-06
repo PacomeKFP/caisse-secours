@@ -54,6 +54,7 @@ export interface Insights {
   collected30: number
   depots30: number
   retraits30: number
+  commissionsMois: number
   transactions30: number
   ticketMoyen30: number
   nouveaux30: number
