@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { ChevronRight, Percent, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { getCommissions, getCommissionConfig, saveCommissionConfig, generateId } from '../lib/storage'
+import { getClients, getCommissions, getCommissionConfig, saveCommissionConfig, generateId } from '../lib/storage'
 import { monthLabel, validateCommissionConfig, isDefaultCommissionConfig } from '../lib/domain'
 import { createDefaultCommissionConfig } from '../lib/storage-constants'
 import type { Commission, CommissionConfig } from '../types'
@@ -10,6 +10,7 @@ import CommissionPreviewModal from './CommissionPreviewModal'
 export default function CommissionPage() {
   const [activeTab, setActiveTab] = useState<'history' | 'config'>('history')
   const [commissions, setCommissions] = useState<Commission[]>([])
+  const [names, setNames] = useState<Record<string, { nom: string; matricule: string }>>({})
   const [config, setConfig] = useState<CommissionConfig[]>([])
   const [savedConfig, setSavedConfig] = useState<CommissionConfig[]>([])
   const [showCollect, setShowCollect] = useState(false)
@@ -19,6 +20,13 @@ export default function CommissionPage() {
 
   const loadCommissions = () => {
     getCommissions().then(setCommissions).catch(error => console.error('Failed to load commissions:', error))
+    getClients()
+      .then(clients => {
+        const table: Record<string, { nom: string; matricule: string }> = {}
+        for (const client of clients) table[client.id] = { nom: client.nom, matricule: client.matricule }
+        setNames(table)
+      })
+      .catch(error => console.error('Failed to load client names:', error))
   }
 
   const loadConfig = () => {
@@ -286,17 +294,22 @@ export default function CommissionPage() {
             <div className="group">
               {commissions
                 .filter(item => item.moisAnnee === selectedCommissionMonth)
-                .map(item => (
-                  <div key={item.id} className="group-row" style={{ cursor: 'default' }}>
-                    <div className="row-main">
-                      <div className="row-text">
-                        <p className="row-title">{item.label}</p>
-                        <p className="row-sub">Solde brut : {item.montantTotal.toLocaleString('fr-FR')} FCFA</p>
+                .map(item => {
+                  const person = names[item.clientId]
+                  return (
+                    <div key={item.id} className="group-row" style={{ cursor: 'default' }}>
+                      <div className="row-main">
+                        <div className="row-text">
+                          <p className="row-title">{person?.nom ?? 'Client'}</p>
+                          <p className="row-sub">
+                            {person ? `${person.matricule} · ` : ''}Brut {item.montantTotal.toLocaleString('fr-FR')} FCFA
+                          </p>
+                        </div>
+                        <span className="row-amount up">{item.commission.toLocaleString('fr-FR')} <small>FCFA</small></span>
                       </div>
-                      <span className="row-amount up">{item.commission.toLocaleString('fr-FR')} <small>FCFA</small></span>
                     </div>
-                  </div>
-                ))}
+                  )
+                })}
             </div>
             <div className="form-actions">
               <button type="button" className="btn btn-secondary" onClick={() => setSelectedCommissionMonth(null)}>
