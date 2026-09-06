@@ -37,11 +37,6 @@ export interface Balances {
   totalCommissions: number
 }
 
-export interface TodayStats {
-  totalCollected: number
-  totalTransactions: number
-}
-
 export interface DayPoint {
   label: string
   total: number
@@ -119,11 +114,8 @@ export interface StorageProvider {
   collectCommissions(moisAnnee: string): Promise<{ collected: number; total: number }>
   monthStatus(): Promise<MonthStatus[]>
   commissions(clientId?: string, moisAnnee?: string): Promise<Commission[]>
-  todayStats(): Promise<TodayStats>
   insights(): Promise<Insights>
   periodStats(fromISO: string, toISO: string): Promise<PeriodStats>
-  totalBalances(): Promise<{ totalBrut: number; totalNet: number }>
-  activeClientsCount(): Promise<number>
-  totalCommissionsThisMonth(): Promise<number>
+  importBackup(data: unknown): Promise<ImportResult>
   exportAll(filter?: ExportFilter): Promise<FullExport>
 }

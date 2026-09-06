@@ -1,4 +1,4 @@
-import type { Client, CommissionConfig, Transaction } from '../types'
+import type { Client, Commission, CommissionConfig, Transaction } from '../types'
 import { COMMISSION_SYSTEM } from './storage-constants'
 import type { Balances } from './storage-contract'
 
@@ -159,4 +159,65 @@ export function bucketLabel(time: number, bucketMs: number): string {
     return `${String(date.getHours()).padStart(2, '0')}h`
   }
   return date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null
+}
+
+export function sanitizeTransaction(raw: unknown, validIds: Set<string>): Transaction | null {
+  const row = asRecord(raw)
+  if (!row) return null
+  const montant = Number(row.montant)
+  if (typeof row.id !== 'string' || typeof row.clientId !== 'string') return null
+  if (!validIds.has(row.clientId)) return null
+  if (!Number.isFinite(montant) || montant <= 0) return null
+  return {
+    id: row.id,
+    clientId: row.clientId,
+    type: row.type === 'retrait' ? 'retrait' : 'depot',
+    montant,
+    description: typeof row.description === 'string' && row.description.trim() ? normalizeText(row.description) : undefined,
+    sourceDestination: typeof row.sourceDestination === 'string' && row.sourceDestination.trim()
+      ? normalizeText(row.sourceDestination)
+      : 'Recette journalière',
+    commissionCollected: row.sourceDestination === COMMISSION_SYSTEM,
+    createdAt: parseSeedDate(row.createdAt),
+    updatedAt: parseSeedDate(row.updatedAt ?? row.createdAt),
+  }
+}
+
+export function sanitizeCommission(raw: unknown, validIds: Set<string>): Commission | null {
+  const row = asRecord(raw)
+  if (!row) return null
+  const commission = Number(row.commission)
+  if (typeof row.id !== 'string' || typeof row.clientId !== 'string') return null
+  if (!validIds.has(row.clientId)) return null
+  if (!Number.isFinite(commission) || commission < 0) return null
+  const moisAnnee = typeof row.moisAnnee === 'string' && /^\d{4}-\d{2}$/.test(row.moisAnnee)
+    ? row.moisAnnee
+    : parseSeedDate(row.createdAt).substring(0, 7)
+  return {
+    id: row.id,
+    clientId: row.clientId,
+    montantTotal: Number(row.montantTotal) || 0,
+    commission,
+    label: typeof row.label === 'string' && row.label ? row.label : `Commission ${moisAnnee}`,
+    type: 'mensuelle',
+    moisAnnee,
+    createdAt: parseSeedDate(row.createdAt),
+    updatedAt: parseSeedDate(row.updatedAt ?? row.createdAt),
+  }
+}
+
+export function looksLikeClients(rows: unknown[]): boolean {
+  const first = asRecord(rows[0])
+  return !!first && typeof first.matricule === 'string' && typeof first.nom === 'string'
+}
+
+export function looksLikeTransactions(rows: unknown[]): boolean {
+  const first = asRecord(rows[0])
+  return !!first && typeof first.clientId === 'string' && Number.isFinite(Number(first.montant))
 }

@@ -1,7 +1,7 @@
 import type { AppSettings, Client, Commission, CommissionConfig, Transaction } from '../types'
 import { persistGet, persistSet } from './persist'
 import { APP_EXPORT_VERSION, COMMISSION_SYSTEM, STORAGE_KEYS, createDefaultCommissionConfig, generateId as newId, defaultSettings } from './storage-constants'
-import { balancesFromTransactions, bucketLabel, commissionForSolde, currentMonth, inExportRange, isStale, lastActivityOf, monthLabel, nextMatricule, nextMonth, validateCommissionConfig } from './domain'
+import { balancesFromTransactions, bucketLabel, commissionForSolde, currentMonth, inExportRange, isStale, lastActivityOf, looksLikeClients, looksLikeTransactions, monthLabel, nextMatricule, nextMonth, sanitizeCommission, sanitizeTransaction, validateCommissionConfig } from './domain'
 import { fetchSeedClients, fetchSeedTransactions, migrateLegacyKeys } from './seed'
 import type { ExportFilter, FullExport, StorageProvider, TransactionFilter } from './storage-contract'
 
@@ -30,6 +30,17 @@ function applyTransactionFilter(transactions: Transaction[], filter?: Transactio
   if (filter === 'commission') return transactions.filter((transaction) => transaction.sourceDestination === COMMISSION_SYSTEM)
   if (filter === 'depot') return transactions.filter((transaction) => transaction.type === 'depot')
   return transactions.filter((transaction) => transaction.type === 'retrait' && transaction.sourceDestination !== COMMISSION_SYSTEM)
+}
+
+function mergeById<T extends { id: string }>(stored: T[], incoming: T[]): { merged: T[]; imported: number; skipped: number } {
+  const known = new Set(stored.map(item => item.id))
+  const fresh = incoming.filter(item => !known.has(item.id))
+  return { merged: [...stored, ...fresh], imported: fresh.length, skipped: incoming.length - fresh.length }
+}
+
+function pushError(errors: string[], message: string): void {
+  if (errors.length < 20) errors.push(message)
+  else if (errors.length === 20) errors.push('…')
 }
 
 export const provider: StorageProvider = {
@@ -117,7 +128,7 @@ export const provider: StorageProvider = {
     const errors: string[] = []
     rows.forEach((row, index) => {
       if (!row.matricule || !row.nom || !row.telephone) {
-        errors.push(`Ligne ${index + 1}: champs requis manquants`)
+        pushError(errors, `Ligne ${index + 1}: champs requis manquants`)
         return
       }
       if (clients.some((client) => client.matricule === row.matricule || (row.id && client.id === row.id))) {
@@ -320,34 +331,64 @@ export const provider: StorageProvider = {
     })
   },
 
-  async todayStats() {
-    const today = new Date().toISOString().split('T')[0]
-    const transactions = await loadTransactions()
-    const daily = transactions.filter((transaction) => transaction.createdAt.split('T')[0] === today)
-    return {
-      totalCollected: daily.filter((transaction) => transaction.type === 'depot').reduce((sum, transaction) => sum + transaction.montant, 0),
-      totalTransactions: daily.length,
+  async importBackup(data) {
+    const doc = (data !== null && typeof data === 'object' && !Array.isArray(data) ? data : {}) as Record<string, unknown>
+    const rawList = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
+    let clientRows = rawList(doc.clients)
+    let transactionRows = rawList(doc.transactions)
+    const commissionRows = rawList(doc.commissions)
+    if (Array.isArray(data)) {
+      if (data.length > 0 && looksLikeClients(data)) clientRows = data
+      else if (data.length > 0 && looksLikeTransactions(data)) transactionRows = data
     }
-  },
-
-  async totalBalances() {
-    const clients = await provider.clientsWithBalance()
-    return {
-      totalBrut: clients.reduce((sum, client) => sum + client.soldeBrut, 0),
-      totalNet: clients.reduce((sum, client) => sum + client.soldeNet, 0),
+    if (clientRows.length === 0 && transactionRows.length === 0 && commissionRows.length === 0) {
+      throw new Error('Format non reconnu')
     }
-  },
-
-  async activeClientsCount() {
-    const limit = Date.now() - 30 * 24 * 60 * 60 * 1000
-    const transactions = await loadTransactions()
-    return new Set(transactions.filter((transaction) => new Date(transaction.createdAt).getTime() > limit).map((transaction) => transaction.clientId)).size
-  },
-
-  async totalCommissionsThisMonth() {
-    const month = new Date().toISOString().substring(0, 7)
-    const commissions = await loadCommissions()
-    return commissions.filter((commission) => commission.moisAnnee === month).reduce((sum, commission) => sum + commission.commission, 0)
+    const errors: string[] = []
+    let imported = 0
+    let skipped = 0
+    if (clientRows.length > 0) {
+      const result = await provider.importClients(clientRows as Array<Partial<Client> & { matricule: string; nom: string; telephone: string }>)
+      imported += result.imported
+      skipped += result.skipped
+      result.errors.forEach(error => pushError(errors, error))
+    }
+    const validIds = new Set((await loadClients()).map(client => client.id))
+    if (transactionRows.length > 0) {
+      const clean = transactionRows
+        .map(row => sanitizeTransaction(row, validIds))
+        .filter((transaction): transaction is Transaction => transaction !== null)
+      skipped += transactionRows.length - clean.length
+      const stored = await loadTransactions()
+      const merged = mergeById(stored, clean)
+      if (merged.imported > 0) await persistSet(STORAGE_KEYS.transactions, merged.merged)
+      imported += merged.imported
+      skipped += merged.skipped
+    }
+    if (commissionRows.length > 0) {
+      const clean = commissionRows
+        .map(row => sanitizeCommission(row, validIds))
+        .filter((commission): commission is Commission => commission !== null)
+      skipped += commissionRows.length - clean.length
+      const stored = await loadCommissions()
+      const merged = mergeById(stored, clean)
+      if (merged.imported > 0) await persistSet(STORAGE_KEYS.commissions, merged.merged)
+      imported += merged.imported
+      skipped += merged.skipped
+    }
+    const rawConfig = doc.commissionConfig
+    if (Array.isArray(rawConfig) && rawConfig.length > 0) {
+      try {
+        await provider.saveCommissionConfig(rawConfig as CommissionConfig[])
+      } catch (error) {
+        pushError(errors, error instanceof Error ? error.message : 'Barème invalide')
+      }
+    }
+    const rawSettings = doc.settings as { archiveDelayMonths?: unknown } | undefined
+    if (rawSettings && Number.isFinite(Number(rawSettings.archiveDelayMonths))) {
+      await provider.saveSettings({ archiveDelayMonths: Number(rawSettings.archiveDelayMonths) })
+    }
+    return { imported, skipped, errors }
   },
 
   async exportAll(filter?) {
@@ -533,14 +574,12 @@ export const unarchiveClient = (id: string) => provider.unarchiveClient(id)
 export const runAutoArchive = () => provider.runAutoArchive()
 export const getSettings = () => provider.settings()
 export const saveSettings = (settings: AppSettings) => provider.saveSettings(settings)
-export const importClients = (rows: Array<Partial<Client> & { matricule: string; nom: string; telephone: string }>) => provider.importClients(rows)
 export const importSeedClients = () => provider.importSeedClients()
 export const importSeedTransactions = () => provider.importSeedTransactions()
 export const getTransactions = (clientId?: string, filter?: TransactionFilter) => provider.transactions(clientId, filter)
 export const saveTransaction = (input: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt' | 'commissionCollected'>) => provider.saveTransaction(input)
 export const updateTransaction = (id: string, patch: Partial<Omit<Transaction, 'id' | 'createdAt'>>) => provider.updateTransaction(id, patch)
 export const deleteTransaction = (id: string) => provider.deleteTransaction(id)
-export const isMonthCommissionsCollected = (moisAnnee: string) => isMonthCollected(moisAnnee)
 export const calculateClientBalances = (clientId: string) => provider.balances(clientId)
 export const getClientsWithBalance = () => provider.clientsWithBalance()
 export const getCommissionConfig = () => provider.commissionConfig()
@@ -550,14 +589,7 @@ export const previewCommissions = (moisAnnee: string) => provider.previewCommiss
 export const collectCommissions = (moisAnnee: string) => provider.collectCommissions(moisAnnee)
 export const getMonthStatus = () => provider.monthStatus()
 export const getCommissions = (clientId?: string, moisAnnee?: string) => provider.commissions(clientId, moisAnnee)
-export const getTodayStats = async () => {
-  const stats = await provider.todayStats()
-  return { ...stats, todayTransactions: await provider.transactions() }
-}
 export const getInsights = () => provider.insights()
 export const getPeriodStats = (fromISO: string, toISO: string) => provider.periodStats(fromISO, toISO)
-export const getTotalClientsBalances = () => provider.totalBalances()
-export const getTotalClientsBalance = async () => (await provider.totalBalances()).totalBrut
-export const getTotalCommissionsThisMonth = () => provider.totalCommissionsThisMonth()
-export const getActiveClientsCount = () => provider.activeClientsCount()
+export const importBackup = (data: unknown) => provider.importBackup(data)
 export const exportAllData = (filter?: ExportFilter) => provider.exportAll(filter)
