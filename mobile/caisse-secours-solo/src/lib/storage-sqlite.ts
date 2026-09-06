@@ -496,7 +496,11 @@ export async function isMonthCommissionsCollected(moisAnnee: string): Promise<bo
   const db = getDB()
   if (!db) return false
   const existing = await db.query('SELECT COUNT(*) as count FROM commissions WHERE mois_annee = ?', [moisAnnee])
-  return Number(existing.values?.[0]?.count ?? 0) > 0
+  if (Number(existing.values?.[0]?.count ?? 0) > 0) return true
+  const total = await db.query('SELECT COUNT(*) as count FROM commissions')
+  if (Number(total.values?.[0]?.count ?? 0) > 0) return false
+  const legacy = await db.query("SELECT COUNT(*) as count FROM transactions WHERE source_destination = 'COMMISSION_SYSTEM' AND substr(created_at, 1, 7) = ?", [moisAnnee])
+  return Number(legacy.values?.[0]?.count ?? 0) > 0
 }
 
 export async function getMonthStatus(): Promise<Array<{ moisAnnee: string; label: string; collected: boolean }>> {
@@ -505,8 +509,11 @@ export async function getMonthStatus(): Promise<Array<{ moisAnnee: string; label
   const collected = new Set<string>()
   const done = await db.query('SELECT DISTINCT mois_annee as month FROM commissions')
   for (const row of done.values || []) collected.add(String(row.month ?? row[0]))
-  const legacy = await db.query("SELECT DISTINCT substr(created_at, 1, 7) as month FROM transactions WHERE source_destination = 'COMMISSION_SYSTEM'")
-  for (const row of legacy.values || []) collected.add(String(row.month ?? row[0]))
+  const legacyMode = collected.size === 0
+  if (legacyMode) {
+    const legacy = await db.query("SELECT DISTINCT substr(created_at, 1, 7) as month FROM transactions WHERE source_destination = 'COMMISSION_SYSTEM'")
+    for (const row of legacy.values || []) collected.add(String(row.month ?? row[0]))
+  }
   const oldest = await db.query("SELECT substr(MIN(created_at), 1, 7) as month FROM transactions WHERE source_destination != 'COMMISSION_SYSTEM'")
   const start = String(oldest.values?.[0]?.month ?? oldest.values?.[0]?.[0] ?? '') || new Date().toISOString().substring(0, 7)
   const end = new Date().toISOString().substring(0, 7)
@@ -526,6 +533,9 @@ export async function updateTransaction(id: string, patch: Partial<Omit<Transact
   const row = current.values?.[0]
   if (!row) return null
   const existing = rowToTransaction(row)
+  if (existing.sourceDestination === 'COMMISSION_SYSTEM') {
+    throw new Error('Ligne de commission système non modifiable')
+  }
   if (await isMonthCommissionsCollected(existing.createdAt.substring(0, 7))) {
     throw new Error('Commission déjà prélevée pour ce mois')
   }
@@ -544,6 +554,9 @@ export async function deleteTransaction(id: string): Promise<boolean> {
   const row = current.values?.[0]
   if (!row) return false
   const existing = rowToTransaction(row)
+  if (existing.sourceDestination === 'COMMISSION_SYSTEM') {
+    throw new Error('Ligne de commission système non modifiable')
+  }
   if (await isMonthCommissionsCollected(existing.createdAt.substring(0, 7))) {
     throw new Error('Commission déjà prélevée pour ce mois')
   }

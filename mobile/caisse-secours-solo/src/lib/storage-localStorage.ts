@@ -233,9 +233,10 @@ export const provider: StorageProvider = {
     const transactions = await loadTransactions()
     const index = transactions.findIndex((transaction) => transaction.id === id)
     if (index === -1) return null
-    const month = transactions[index].createdAt.substring(0, 7)
-    if (await isMonthCollected(month)) throw new Error('Commission déjà prélevée pour ce mois')
-    transactions[index] = { ...transactions[index], ...patch, updatedAt: new Date().toISOString() }
+    const current = transactions[index]
+    if (current.sourceDestination === COMMISSION_SYSTEM) throw new Error('Ligne de commission système non modifiable')
+    if (await isMonthCollected(current.createdAt.substring(0, 7))) throw new Error('Commission déjà prélevée pour ce mois')
+    transactions[index] = { ...current, ...patch, updatedAt: new Date().toISOString() }
     await persistSet(STORAGE_KEYS.transactions, transactions)
     return transactions[index]
   },
@@ -244,8 +245,9 @@ export const provider: StorageProvider = {
     const transactions = await loadTransactions()
     const index = transactions.findIndex((transaction) => transaction.id === id)
     if (index === -1) return false
-    const month = transactions[index].createdAt.substring(0, 7)
-    if (await isMonthCollected(month)) throw new Error('Commission déjà prélevée pour ce mois')
+    const current = transactions[index]
+    if (current.sourceDestination === COMMISSION_SYSTEM) throw new Error('Ligne de commission système non modifiable')
+    if (await isMonthCollected(current.createdAt.substring(0, 7))) throw new Error('Commission déjà prélevée pour ce mois')
     transactions.splice(index, 1)
     await persistSet(STORAGE_KEYS.transactions, transactions)
     return true
@@ -340,10 +342,11 @@ export const provider: StorageProvider = {
   async monthStatus() {
     const [transactions, commissions] = await Promise.all([loadTransactions(), loadCommissions()])
     const collected = new Set(commissions.map(commission => commission.moisAnnee))
+    const legacyMode = commissions.length === 0
     let oldest: string | null = null
     for (const transaction of transactions) {
       if (transaction.sourceDestination === COMMISSION_SYSTEM) {
-        collected.add(transaction.createdAt.substring(0, 7))
+        if (legacyMode) collected.add(transaction.createdAt.substring(0, 7))
         continue
       }
       const month = transaction.createdAt.substring(0, 7)
@@ -602,6 +605,8 @@ export const provider: StorageProvider = {
 async function isMonthCollected(moisAnnee: string): Promise<boolean> {
   const commissions = await loadCommissions()
   if (commissions.some((commission) => commission.moisAnnee === moisAnnee)) return true
+  // Sans aucune ligne de collecte, les lignes système héritées font foi.
+  if (commissions.length > 0) return false
   const transactions = await loadTransactions()
   return transactions.some((transaction) => transaction.sourceDestination === COMMISSION_SYSTEM && transaction.createdAt.startsWith(moisAnnee))
 }
