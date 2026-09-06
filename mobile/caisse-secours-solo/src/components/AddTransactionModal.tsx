@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { toast } from 'sonner'
 import type { Transaction } from '../types'
 
 interface AddTransactionModalProps {
@@ -26,16 +27,17 @@ export default function AddTransactionModal({ clientName, onSave, onClose, editi
     const amount = parseFloat(montant)
     
     if (!amount || amount <= 0) {
-      alert('Le montant doit être supérieur à 0')
+      toast.error('Le montant doit être supérieur à 0')
       return
     }
 
+    const source = sourceDestination.trim() || (type === 'depot' ? 'Recette journalière' : 'Retrait espèces')
 
     onSave({
       type,
       montant: amount,
       description: description.trim() || undefined,
-      sourceDestination: type === 'depot' ? 'Recette journalière' : 'Retrait espèces'
+      sourceDestination: source
     })
   }
 

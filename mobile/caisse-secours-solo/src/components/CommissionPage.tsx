@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { DollarSign, Plus, Trash2, X, Check } from 'lucide-react'
-import { Toaster, toast } from 'sonner'
+import { toast } from 'sonner'
 import { getCommissions, getCommissionConfig, saveCommissionConfig, generateId } from '../lib/storage'
 import type { Commission, CommissionConfig } from '../types'
 import CommissionPreviewModal from './CommissionPreviewModal'
@@ -155,7 +155,7 @@ export default function CommissionPage() {
   }
 
   const handleSaveConfig = async () => {
-    setSaveError('')
+    setValidationError('')
     const validation = validateConfig(config)
 
     if (!validation.valid) {
@@ -195,12 +195,6 @@ export default function CommissionPage() {
 
   return (
     <div className="sync-page">
-      <Toaster
-        position="top-center"
-        richColors
-        closeButton
-        theme="light"
-      />
       <div className="sync-header">
         <h1>Commissions</h1>
         <p>Gestion et collecte des commissions</p>

@@ -417,7 +417,7 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
                   ) : (
                     <div style={{ display: 'flex', gap: '0.5rem', flexShrink: 0 }}>
                       <button
-                        onClick={() => handleEditTransaction(transaction)}
+                        onClick={(event) => { event.stopPropagation(); handleEditTransaction(transaction) }}
                         title="Modifier"
                         style={{
                           padding: '0.4rem',
@@ -434,7 +434,7 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
                         <Edit2 size={16} />
                       </button>
                       <button
-                        onClick={() => setDeletingTransactionId(transaction.id)}
+                        onClick={(event) => { event.stopPropagation(); setDeletingTransactionId(transaction.id) }}
                         title="Supprimer"
                         style={{
                           padding: '0.4rem',

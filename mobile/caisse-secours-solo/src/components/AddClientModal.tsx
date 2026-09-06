@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { toast } from 'sonner'
 import { generateMatricule } from '../lib/storage'
 
 interface AddClientModalProps {
@@ -12,14 +13,14 @@ export default function AddClientModal({ onSave, onClose }: AddClientModalProps)
   const [telephone, setTelephone] = useState('')
 
   useEffect(() => {
-    generateMatricule().then(setMatricule).catch(() => setMatricule('CLT001'))
+    generateMatricule().then(setMatricule).catch(() => setMatricule('SN001'))
   }, [])
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
 
     if (!matricule.trim() || !nom.trim() || !telephone.trim()) {
-      alert('Tous les champs sont requis')
+      toast.error('Tous les champs sont requis')
       return
     }
 
