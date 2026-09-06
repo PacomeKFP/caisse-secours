@@ -24,6 +24,46 @@ const densities = [
 
 const GREEN = { r: 14, g: 122, b: 95 };
 
+const splashTargets = [
+  { dir: 'drawable', w: 480, h: 320 },
+  { dir: 'drawable-land-mdpi', w: 480, h: 320 },
+  { dir: 'drawable-land-hdpi', w: 800, h: 480 },
+  { dir: 'drawable-land-xhdpi', w: 1280, h: 720 },
+  { dir: 'drawable-land-xxhdpi', w: 1600, h: 960 },
+  { dir: 'drawable-land-xxxhdpi', w: 1920, h: 1280 },
+  { dir: 'drawable-port-mdpi', w: 320, h: 480 },
+  { dir: 'drawable-port-hdpi', w: 480, h: 800 },
+  { dir: 'drawable-port-xhdpi', w: 720, h: 1280 },
+  { dir: 'drawable-port-xxhdpi', w: 960, h: 1600 },
+  { dir: 'drawable-port-xxxhdpi', w: 1280, h: 1920 },
+];
+
+function splashSvg(w, h) {
+  const scale = (Math.min(w, h) * 0.42) / 512;
+  const tx = ((w - 512 * scale) / 2).toFixed(1);
+  const ty = ((h - 512 * scale) / 2).toFixed(1);
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#12a37e"/>
+      <stop offset="1" stop-color="#0b3d31"/>
+    </linearGradient>
+  </defs>
+  <rect width="${w}" height="${h}" fill="url(#bg)"/>
+  <g transform="translate(${tx},${ty}) scale(${scale.toFixed(4)})">
+    <polygon points="96,244 216,142 336,244" fill="#ffffff"/>
+    <rect x="122" y="236" width="188" height="156" rx="12" fill="#ffffff"/>
+    <rect x="196" y="312" width="40" height="80" rx="8" fill="#0b3d31"/>
+    <rect x="292" y="292" width="136" height="108" rx="18" fill="#e3f2ec"/>
+    <circle cx="360" cy="346" r="26" fill="#0e7a5f"/>
+    <circle cx="360" cy="346" r="16" fill="none" stroke="#e3f2ec" stroke-width="6"/>
+    <circle cx="360" cy="346" r="5" fill="#e3f2ec"/>
+    <rect x="304" y="400" width="26" height="14" rx="5" fill="#0b3d31"/>
+    <rect x="390" y="400" width="26" height="14" rx="5" fill="#0b3d31"/>
+  </g>
+</svg>`);
+}
+
 async function render(svg, size, background) {
   return sharp(svg).resize(size, size, { fit: 'contain', background }).png().toBuffer();
 }
@@ -67,6 +107,13 @@ async function generateIcons() {
       const buffer = await render(foregroundSvg, density.size, { r: 0, g: 0, b: 0, alpha: 0 });
       await writePng(path.join(NORMAL_RES_DIR, `mipmap-${density.name}`), 'ic_launcher_foreground.png', buffer);
       console.log(`  normal/mipmap-${density.name}`);
+    }
+
+    console.log('Splash screens (logo maison + coffre)...');
+    for (const target of splashTargets) {
+      const buffer = await sharp(splashSvg(target.w, target.h)).png().toBuffer();
+      await writePng(path.join(MAIN_RES_DIR, target.dir), 'splash.png', buffer);
+      console.log(`  ${target.dir}/splash.png (${target.w}x${target.h})`);
     }
 
     console.log('Staging flavor (monochrome, unchanged design)...');
