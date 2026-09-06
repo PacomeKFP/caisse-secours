@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { TrendingUp, Users, DollarSign, Activity, Percent } from 'lucide-react'
 import { getTodayStats, getTotalClientsBalances, getActiveClientsCount, getTotalCommissionsThisMonth } from '../lib/storage'
 import type { DashboardStats } from '../types'
+import ExportSection from './ExportSection'
 
 export default function Dashboard() {
   const [stats, setStats] = useState<DashboardStats>({
@@ -108,6 +109,8 @@ export default function Dashboard() {
           )
         })}
       </div>
+
+      <ExportSection />
     </div>
   )
 }
