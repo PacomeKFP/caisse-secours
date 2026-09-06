@@ -39,7 +39,6 @@ export default function CommissionPreviewModal({ initialMonth, onClose, onCollec
   }, [initialMonth])
 
   const pending = months.filter(month => month.pending)
-  const collected = months.filter(month => month.collected && !month.pending && month.deposits > 0)
 
   const handlePreview = async () => {
     if (!moisAnnee) {
@@ -104,9 +103,6 @@ export default function CommissionPreviewModal({ initialMonth, onClose, onCollec
                 </select>
               )}
             </div>
-            {collected.length > 0 && (
-              <p className="hint-text">Déjà collectés : {collected.map(month => month.label).join(', ')}</p>
-            )}
             {error && <p className="error-box" role="alert">{error}</p>}
             <div className="form-actions">
               <button type="button" className="btn btn-secondary" onClick={onClose}>Annuler</button>
