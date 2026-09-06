@@ -1253,6 +1253,12 @@ button {
   color: var(--primary-dark);
 }
 
+.row-title small {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
 .row-sub {
   font-size: 0.8125rem;
   color: #6e6e73;
@@ -1398,29 +1404,6 @@ button {
   font-size: 0.875rem;
   font-weight: 500;
   margin-bottom: 0.85rem;
-}
-
-.tranche-num {
-  width: 34px;
-  height: 34px;
-  border-radius: 12px;
-  background: #f2f4f7;
-  color: var(--ink-2);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.85rem;
-  font-weight: 700;
-  flex-shrink: 0;
-  position: relative;
-}
-
-.tranche-num .status-dot {
-  position: absolute;
-  top: -2px;
-  right: -2px;
-  margin: 0;
-  border: 2px solid var(--surface);
 }
 
 .chart {

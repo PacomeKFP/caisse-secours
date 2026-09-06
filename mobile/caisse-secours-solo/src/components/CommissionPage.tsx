@@ -211,14 +211,13 @@ export default function CommissionPage() {
                 return (
                   <article key={tranche.id} className="group-row" onClick={() => setEditingIndex(actualIdx)}>
                     <div className="row-main">
-                      <span className="tranche-num" aria-hidden>
-                        {displayIdx + 1}
-                        {unsaved && <span className="status-dot" title="Non enregistré" />}
-                      </span>
                       <div className="row-text">
-                        <p className="row-title up">{tranche.montant.toLocaleString('fr-FR')} <small>FCFA</small></p>
+                        <p className="row-title up">
+                          {unsaved && <span className="status-dot" title="Non enregistré" />}
+                          {tranche.montant.toLocaleString('fr-FR')} <small>FCFA</small>
+                        </p>
                         <p className="row-sub">
-                          {tranche.montantMin.toLocaleString('fr-FR')} – {tranche.montantMax === null ? '∞' : tranche.montantMax.toLocaleString('fr-FR')}
+                          Soldes de {tranche.montantMin.toLocaleString('fr-FR')} à {tranche.montantMax === null ? "l'infini" : `${tranche.montantMax.toLocaleString('fr-FR')} FCFA`}
                         </p>
                       </div>
                       <button
