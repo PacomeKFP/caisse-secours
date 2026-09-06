@@ -21,39 +21,6 @@ export interface Transaction {
   updatedAt: string
 }
 
-export interface ExportRecord {
-  lastExportDate: string
-  exportCount: number
-}
-
-export interface ImportClientsData {
-  clients: Array<{
-    id: string
-    matricule: string
-    nom: string
-    telephone: string
-    createdAt?: string
-    updatedAt?: string
-    totalDepots?: number
-    totalRetraits?: number
-    totalCommissions?: number
-    solde?: number
-  }>
-}
-
-// Format standard d'interopérabilité mobile ↔ web
-export interface StandardExportFormat {
-  clients?: Client[]
-  transactions?: Transaction[]
-  commissions?: Commission[]
-  metadata?: {
-    exportDate: string
-    source: 'web' | 'mobile'
-    version: string
-    total: number
-  }
-}
-
 // Types pour la navigation
 export type TabType = 'dashboard' | 'clients' | 'commissions' | 'settings'
 
@@ -95,13 +62,4 @@ export interface CommissionPreview {
   soldeBrut: number
   commission: number
   tranche: CommissionConfig
-}
-
-export interface DashboardStats {
-  totalCollected: number
-  totalTransactions: number
-  totalBrut: number           // solde brut total tous clients
-  totalNet: number            // solde net total tous clients
-  activeClients: number
-  totalCommissionsThisMonth: number
 }

@@ -17,7 +17,6 @@ export {
   updateTransaction,
   deleteTransaction,
   isMonthCommissionsCollected,
-  calculateClientBalance,
   calculateClientBalances,
   getClientsWithBalance,
   getCommissionConfig,
@@ -27,15 +26,12 @@ export {
   collectCommissions,
   getCommissions,
   getTodayStats,
-  getInsights,
   getTotalClientsBalance,
   getTotalClientsBalances,
   getTotalCommissionsThisMonth,
   getActiveClientsCount,
   exportAllData,
-  getExportRecord,
-  updateExportRecord,
-  getTransactionsForExport
+  getInsights
 } from './storage-localStorage'
 
 export type { AppSettings, Client, Transaction, CommissionConfig, Commission, ClientWithBalance, CommissionPreview } from '../types'

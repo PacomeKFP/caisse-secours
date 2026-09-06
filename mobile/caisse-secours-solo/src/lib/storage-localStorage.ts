@@ -445,7 +445,6 @@ export const updateTransaction = (id: string, patch: Partial<Omit<Transaction, '
 export const deleteTransaction = (id: string) => provider.deleteTransaction(id)
 export const isMonthCommissionsCollected = (moisAnnee: string) => isMonthCollected(moisAnnee)
 export const calculateClientBalances = (clientId: string) => provider.balances(clientId)
-export const calculateClientBalance = async (clientId: string) => (await provider.balances(clientId)).soldeBrut
 export const getClientsWithBalance = () => provider.clientsWithBalance()
 export const getCommissionConfig = () => provider.commissionConfig()
 export const saveCommissionConfig = (config: CommissionConfig[]) => provider.saveCommissionConfig(config)
@@ -463,6 +462,3 @@ export const getTotalClientsBalance = async () => (await provider.totalBalances(
 export const getTotalCommissionsThisMonth = () => provider.totalCommissionsThisMonth()
 export const getActiveClientsCount = () => provider.activeClientsCount()
 export const exportAllData = (filter?: ExportFilter) => provider.exportAll(filter)
-export const getExportRecord = async () => null
-export const updateExportRecord = async () => {}
-export const getTransactionsForExport = async () => ({ transactions: await provider.transactions() })

@@ -770,9 +770,3 @@ export async function exportAllData(): Promise<{ clients: Client[]; transactions
     throw error
   }
 }
-
-// Compatibility with old storage API
-export const getExportRecord = async () => null
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export const updateExportRecord = async (_exportDate: string) => {}
-export const getTransactionsForExport = async () => ({ transactions: await getTransactions() })
