@@ -97,10 +97,12 @@ export async function initDB(): Promise<void> {
     const count = configCount.values?.[0]?.count ?? configCount.values?.[0]?.[0] ?? 0
     if (Number(count) === 0) {
       const defaultConfig = [
-        { id: generateId(), montant_min: 0, montant_max: 50000, montant: 1000, ordre: 1 },
-        { id: generateId(), montant_min: 50001, montant_max: 100000, montant: 2500, ordre: 2 },
-        { id: generateId(), montant_min: 100001, montant_max: 200000, montant: 5000, ordre: 3 },
-        { id: generateId(), montant_min: 200001, montant_max: null, montant: 10000, ordre: 4 },
+        { id: generateId(), montant_min: 0, montant_max: 20000, montant: 500, ordre: 1 },
+        { id: generateId(), montant_min: 20001, montant_max: 50000, montant: 1000, ordre: 2 },
+        { id: generateId(), montant_min: 50001, montant_max: 75000, montant: 1500, ordre: 3 },
+        { id: generateId(), montant_min: 75001, montant_max: 100000, montant: 2000, ordre: 4 },
+        { id: generateId(), montant_min: 100001, montant_max: 300000, montant: 3000, ordre: 5 },
+        { id: generateId(), montant_min: 300001, montant_max: null, montant: 5000, ordre: 6 },
       ]
       for (const c of defaultConfig) {
         await db!.run(
@@ -190,20 +192,24 @@ function rowToCommission(row: Record<string, unknown>): Commission {
 // GENERATE MATRICULE
 export async function generateMatricule(): Promise<string> {
   const db = getDB()
-  if (!db) return 'CLT001' // Database not available (web platform)
+  if (!db) return 'SN001'
   try {
-    const result = await db.query(
-      'SELECT matricule FROM clients ORDER BY created_at DESC LIMIT 1'
-    )
-    if (!result.values || result.values.length === 0) return 'CLT001'
-    const lastMatricule = (result.values[0].matricule ?? result.values[0][0]) as string
-    const match = lastMatricule.match(/\d+$/)
-    if (!match) return 'CLT001'
-    const nextNum = parseInt(match[0]) + 1
-    return `CLT${nextNum.toString().padStart(3, '0')}`
+    const result = await db.query('SELECT matricule FROM clients')
+    const rows = result.values || []
+    if (rows.length === 0) return 'SN001'
+    let prefix = 'SN'
+    let max = 0
+    for (const row of rows) {
+      const value = String(row.matricule ?? row[0] ?? '')
+      const match = value.match(/^([A-Z]*)(\d+)$/)
+      if (!match) continue
+      prefix = match[1] || prefix
+      max = Math.max(max, parseInt(match[2], 10))
+    }
+    return `${prefix}${String(max + 1).padStart(3, '0')}`
   } catch (error) {
     console.error('Error generating matricule:', error)
-    return 'CLT001'
+    return 'SN001'
   }
 }
 
@@ -389,7 +395,7 @@ export async function getTransactions(
 
 export async function saveTransaction(transaction: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'>): Promise<Transaction> {
   const db = getDB()
-  if (!db) throw new Error('Database not initialized') // Cannot save on web platform
+  if (!db) throw new Error('Database not initialized')
   try {
     const newTransaction: Transaction = {
       ...transaction,
@@ -420,10 +426,49 @@ export async function saveTransaction(transaction: Omit<Transaction, 'id' | 'cre
   }
 }
 
+export async function isMonthCommissionsCollected(moisAnnee: string): Promise<boolean> {
+  const db = getDB()
+  if (!db) return false
+  const existing = await db.query('SELECT COUNT(*) as count FROM commissions WHERE mois_annee = ?', [moisAnnee])
+  return Number(existing.values?.[0]?.count ?? 0) > 0
+}
+
+export async function updateTransaction(id: string, patch: Partial<Omit<Transaction, 'id' | 'createdAt'>>): Promise<Transaction | null> {
+  const db = getDB()
+  if (!db) throw new Error('Database not initialized')
+  const current = await db.query('SELECT * FROM transactions WHERE id = ?', [id])
+  const row = current.values?.[0]
+  if (!row) return null
+  const existing = rowToTransaction(row)
+  if (await isMonthCommissionsCollected(existing.createdAt.substring(0, 7))) {
+    throw new Error('Commission déjà prélevée pour ce mois')
+  }
+  const updated = { ...existing, ...patch, updatedAt: new Date().toISOString() }
+  await db.run(
+    'UPDATE transactions SET client_id = ?, type = ?, montant = ?, description = ?, source_destination = ?, updated_at = ? WHERE id = ?',
+    [updated.clientId, updated.type, updated.montant, updated.description || '', updated.sourceDestination, updated.updatedAt, id],
+  )
+  return updated
+}
+
+export async function deleteTransaction(id: string): Promise<boolean> {
+  const db = getDB()
+  if (!db) throw new Error('Database not initialized')
+  const current = await db.query('SELECT * FROM transactions WHERE id = ?', [id])
+  const row = current.values?.[0]
+  if (!row) return false
+  const existing = rowToTransaction(row)
+  if (await isMonthCommissionsCollected(existing.createdAt.substring(0, 7))) {
+    throw new Error('Commission déjà prélevée pour ce mois')
+  }
+  await db.run('DELETE FROM transactions WHERE id = ?', [id])
+  return true
+}
+
 // COMMISSION CONFIG
 export async function getCommissionConfig(): Promise<CommissionConfig[]> {
   const db = getDB()
-  if (!db) return [] // Database not available (web platform)
+  if (!db) return []
   try {
     const result = await db.query('SELECT * FROM commission_config ORDER BY ordre ASC')
     return (result.values || []).map(rowToCommissionConfig)
@@ -580,10 +625,11 @@ export async function getTodayStats() {
     )
 
     const row = result.values?.[0]
+    const daily = await getTransactions()
     return {
       totalCollected: Number(row?.totalCollected ?? 0),
       totalTransactions: Number(row?.count ?? 0),
-      todayTransactions: await getTransactions()
+      todayTransactions: daily.filter((transaction) => transaction.createdAt.split('T')[0] === today)
     }
   } catch (error) {
     console.error('Error getting today stats:', error)
