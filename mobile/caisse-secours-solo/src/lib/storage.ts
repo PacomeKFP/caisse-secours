@@ -12,6 +12,8 @@ export {
   getSettings,
   saveSettings,
   importClients,
+  importSeedClients,
+  importSeedTransactions,
   getTransactions,
   saveTransaction,
   updateTransaction,

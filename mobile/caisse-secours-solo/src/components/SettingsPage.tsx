@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { toast } from 'sonner'
-import { getInsights, getSettings, saveSettings, runAutoArchive } from '../lib/storage'
+import { getClients, getInsights, getSettings, getTransactions, importSeedClients, importSeedTransactions, saveSettings, runAutoArchive } from '../lib/storage'
 import ExportSection from './ExportSection'
 
 export default function SettingsPage() {
@@ -8,7 +8,10 @@ export default function SettingsPage() {
   const [archived, setArchived] = useState(0)
   const [actives, setActives] = useState(0)
   const [transactions30, setTransactions30] = useState(0)
+  const [clientCount, setClientCount] = useState(0)
+  const [transactionCount, setTransactionCount] = useState(0)
   const [busy, setBusy] = useState(false)
+  const [syncing, setSyncing] = useState<'clients' | 'transactions' | null>(null)
 
   const refresh = () => {
     getSettings().then(settings => setDelay(settings.archiveDelayMonths)).catch(() => {})
@@ -19,6 +22,8 @@ export default function SettingsPage() {
         setTransactions30(insights.transactions30)
       })
       .catch(() => {})
+    getClients().then(clients => setClientCount(clients.length)).catch(() => {})
+    getTransactions().then(transactions => setTransactionCount(transactions.length)).catch(() => {})
   }
 
   useEffect(refresh, [])
@@ -46,6 +51,21 @@ export default function SettingsPage() {
     }
   }
 
+  const syncSeed = async (kind: 'clients' | 'transactions') => {
+    setSyncing(kind)
+    try {
+      const result = kind === 'clients' ? await importSeedClients() : await importSeedTransactions()
+      if (result.errors.length > 0) toast.error(result.errors[0])
+      else if (result.imported === 0) toast.success('Déjà à jour, rien à importer')
+      else toast.success(`${result.imported} ${kind === 'clients' ? 'client' : 'transaction'}${result.imported > 1 ? 's' : ''} importé${result.imported > 1 ? 's' : ''}`)
+      refresh()
+    } catch {
+      toast.error('Synchronisation impossible')
+    } finally {
+      setSyncing(null)
+    }
+  }
+
   return (
     <div className="sync-page">
       <div className="sync-header">
@@ -55,6 +75,27 @@ export default function SettingsPage() {
 
       <p className="section-title">Sauvegarde</p>
       <ExportSection />
+
+      <p className="section-title">Synchronisation</p>
+      <div className="card" style={{ cursor: 'default' }}>
+        <p>Données embarquées dans l'application. L'import ne crée aucun doublon.</p>
+        <div className="setting-row">
+          <span>Clients en base</span>
+          <strong>{clientCount}</strong>
+        </div>
+        <div className="setting-row">
+          <span>Transactions en base</span>
+          <strong>{transactionCount}</strong>
+        </div>
+        <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.75rem' }}>
+          <button type="button" className="btn btn-secondary" onClick={() => syncSeed('clients')} disabled={syncing !== null} style={{ flex: 1 }}>
+            {syncing === 'clients' ? 'Import…' : 'Importer clients'}
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={() => syncSeed('transactions')} disabled={syncing !== null} style={{ flex: 1 }}>
+            {syncing === 'transactions' ? 'Import…' : 'Importer transactions'}
+          </button>
+        </div>
+      </div>
 
       <p className="section-title">Archivage automatique</p>
       <div className="card" style={{ cursor: 'default' }}>

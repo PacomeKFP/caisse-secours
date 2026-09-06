@@ -10,7 +10,6 @@ import SettingsPage from './components/SettingsPage'
 import type { Client, TabType } from './types'
 import { saveTransaction, initDB } from './lib/storage'
 import { initPersist } from './lib/persist'
-import { seedV1IfNeeded } from './lib/seed'
 import './App.css'
 
 export default function App() {
@@ -25,8 +24,6 @@ export default function App() {
     const boot = async () => {
       try {
         await initPersist()
-        setBootLabel('Chargement des données...')
-        await seedV1IfNeeded()
         setBootLabel('Préparation de la base locale...')
         await initDB()
       } catch (error) {

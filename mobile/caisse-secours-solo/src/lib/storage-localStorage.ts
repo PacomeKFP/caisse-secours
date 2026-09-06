@@ -2,6 +2,7 @@ import type { AppSettings, Client, Commission, CommissionConfig, Transaction } f
 import { persistGet, persistSet } from './persist'
 import { APP_EXPORT_VERSION, COMMISSION_SYSTEM, STORAGE_KEYS, createDefaultCommissionConfig, generateId as newId, defaultSettings } from './storage-constants'
 import { balancesFromTransactions, commissionForSolde, currentMonth, inExportRange, isStale, lastActivityOf, monthLabel, nextMatricule, nextMonth, validateCommissionConfig } from './domain'
+import { fetchSeedClients, fetchSeedTransactions, migrateLegacyKeys } from './seed'
 import type { ExportFilter, FullExport, StorageProvider, TransactionFilter } from './storage-contract'
 
 async function loadClients(): Promise<Client[]> {
@@ -33,6 +34,7 @@ function applyTransactionFilter(transactions: Transaction[], filter?: Transactio
 
 export const provider: StorageProvider = {
   async init(): Promise<void> {
+    migrateLegacyKeys()
     const config = await loadConfig()
     if (config.length === 0) await persistSet(STORAGE_KEYS.commissionConfig, createDefaultCommissionConfig())
     const settings = await loadSettings()
@@ -137,6 +139,21 @@ export const provider: StorageProvider = {
     })
     await persistSet(STORAGE_KEYS.clients, clients)
     return { imported, skipped, errors }
+  },
+
+  async importSeedClients() {
+    const incoming = await fetchSeedClients()
+    return provider.importClients(incoming)
+  },
+
+  async importSeedTransactions() {
+    const clients = await loadClients()
+    const incoming = await fetchSeedTransactions(new Set(clients.map(client => client.id)))
+    const stored = await loadTransactions()
+    const known = new Set(stored.map(transaction => transaction.id))
+    const fresh = incoming.filter(transaction => !known.has(transaction.id))
+    if (fresh.length > 0) await persistSet(STORAGE_KEYS.transactions, [...stored, ...fresh])
+    return { imported: fresh.length, skipped: incoming.length - fresh.length, errors: [] as string[] }
   },
 
   async transactions(clientId?, filter?) {
@@ -462,6 +479,8 @@ export const runAutoArchive = () => provider.runAutoArchive()
 export const getSettings = () => provider.settings()
 export const saveSettings = (settings: AppSettings) => provider.saveSettings(settings)
 export const importClients = (rows: Array<Partial<Client> & { matricule: string; nom: string; telephone: string }>) => provider.importClients(rows)
+export const importSeedClients = () => provider.importSeedClients()
+export const importSeedTransactions = () => provider.importSeedTransactions()
 export const getTransactions = (clientId?: string, filter?: TransactionFilter) => provider.transactions(clientId, filter)
 export const saveTransaction = (input: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt' | 'commissionCollected'>) => provider.saveTransaction(input)
 export const updateTransaction = (id: string, patch: Partial<Omit<Transaction, 'id' | 'createdAt'>>) => provider.updateTransaction(id, patch)

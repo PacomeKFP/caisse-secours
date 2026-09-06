@@ -6,7 +6,6 @@ export const STORAGE_KEYS = {
   commissions: 'cs.commissions',
   commissionConfig: 'cs.commissionConfig',
   settings: 'cs.settings',
-  seeded: 'cs.v1.seeded',
 } as const
 
 export const LEGACY_STORAGE_KEYS = {

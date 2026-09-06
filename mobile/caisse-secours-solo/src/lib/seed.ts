@@ -1,7 +1,6 @@
-import type { Client, Commission, Transaction } from '../types'
+import type { Client, Transaction } from '../types'
 import { normalizeText, parseSeedDate } from './domain'
-import { persistGet, persistSet } from './persist'
-import { COMMISSION_SYSTEM, LEGACY_STORAGE_KEYS, STORAGE_KEYS } from './storage-constants'
+import { LEGACY_STORAGE_KEYS, STORAGE_KEYS } from './storage-constants'
 
 function mapClient(raw: Record<string, unknown>): Client | null {
   if (!raw.id || !raw.matricule || !raw.nom) return null
@@ -34,29 +33,13 @@ function mapTransaction(raw: Record<string, unknown>, clientIds: Set<string>): T
   }
 }
 
-function commissionsFromTransactions(transactions: Transaction[]): Commission[] {
-  return transactions
-    .filter((transaction) => transaction.sourceDestination === COMMISSION_SYSTEM)
-    .map((transaction) => ({
-      id: transaction.id,
-      clientId: transaction.clientId,
-      montantTotal: 0,
-      commission: transaction.montant,
-      label: transaction.description || `Commission ${transaction.createdAt.substring(0, 7)}`,
-      type: 'mensuelle',
-      moisAnnee: transaction.createdAt.substring(0, 7),
-      createdAt: transaction.createdAt,
-      updatedAt: transaction.updatedAt,
-    }))
-}
-
 async function fetchJson<T>(url: string): Promise<T> {
   const response = await fetch(url)
-  if (!response.ok) throw new Error(`Seed introuvable: ${url}`)
+  if (!response.ok) throw new Error(`Données introuvables: ${url}`)
   return response.json() as Promise<T>
 }
 
-function migrateLegacyKeys(): void {
+export function migrateLegacyKeys(): void {
   if (typeof localStorage === 'undefined') return
   const pairs: Array<[string, string]> = [
     [LEGACY_STORAGE_KEYS.clients, STORAGE_KEYS.clients],
@@ -70,28 +53,16 @@ function migrateLegacyKeys(): void {
   }
 }
 
-export async function seedV1IfNeeded(): Promise<{ seeded: boolean; clients: number; transactions: number }> {
-  migrateLegacyKeys()
-  const already = await persistGet<string | null>(STORAGE_KEYS.seeded, null)
-  if (already === '1') return { seeded: false, clients: 0, transactions: 0 }
-
-  const [clientsFile, transactionsFile] = await Promise.all([
-    fetchJson<{ clients?: Record<string, unknown>[] }>('/seed/clients.json'),
-    fetchJson<{ transactions?: Record<string, unknown>[] }>('/seed/transactions.json'),
-  ])
-
-  const clients = (clientsFile.clients ?? [])
+export async function fetchSeedClients(): Promise<Client[]> {
+  const file = await fetchJson<{ clients?: Record<string, unknown>[] }>('/seed/clients.json')
+  return (file.clients ?? [])
     .map(mapClient)
     .filter((client): client is Client => client !== null)
-  const clientIds = new Set(clients.map((client) => client.id))
-  const transactions = (transactionsFile.transactions ?? [])
+}
+
+export async function fetchSeedTransactions(clientIds: Set<string>): Promise<Transaction[]> {
+  const file = await fetchJson<{ transactions?: Record<string, unknown>[] }>('/seed/transactions.json')
+  return (file.transactions ?? [])
     .map((raw) => mapTransaction(raw, clientIds))
     .filter((transaction): transaction is Transaction => transaction !== null)
-
-  await persistSet(STORAGE_KEYS.clients, clients)
-  await persistSet(STORAGE_KEYS.transactions, transactions)
-  await persistSet(STORAGE_KEYS.commissions, commissionsFromTransactions(transactions))
-  await persistSet(STORAGE_KEYS.seeded, '1')
-
-  return { seeded: true, clients: clients.length, transactions: transactions.length }
 }

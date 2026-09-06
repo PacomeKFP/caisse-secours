@@ -81,6 +81,8 @@ export interface StorageProvider {
   settings(): Promise<AppSettings>
   saveSettings(settings: AppSettings): Promise<void>
   importClients(rows: Array<Partial<Client> & { matricule: string; nom: string; telephone: string }>): Promise<ImportResult>
+  importSeedClients(): Promise<ImportResult>
+  importSeedTransactions(): Promise<ImportResult>
   transactions(clientId?: string, filter?: TransactionFilter): Promise<Transaction[]>
   saveTransaction(input: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt' | 'commissionCollected'>): Promise<Transaction>
   updateTransaction(id: string, patch: Partial<Omit<Transaction, 'id' | 'createdAt'>>): Promise<Transaction | null>
