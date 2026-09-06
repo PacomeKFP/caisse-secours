@@ -9,6 +9,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const MAIN_RES_DIR = path.join(__dirname, 'android/app/src/main/res');
+const NORMAL_RES_DIR = path.join(__dirname, 'android/app/src/normal/res');
 const STAGING_RES_DIR = path.join(__dirname, 'android/app/src/staging/res');
 
 // Android icon sizes for different densities
@@ -21,62 +22,70 @@ const densities = [
   { name: 'xxxhdpi', size: 192 },
 ];
 
+const GREEN = { r: 14, g: 122, b: 95 };
+
+async function render(svg, size, background) {
+  return sharp(svg).resize(size, size, { fit: 'contain', background }).png().toBuffer();
+}
+
+async function writePng(dirPath, name, buffer) {
+  if (!fs.existsSync(dirPath)) {
+    fs.mkdirSync(dirPath, { recursive: true });
+  }
+  fs.writeFileSync(path.join(dirPath, name), buffer);
+}
+
 async function generateIcons() {
   try {
-    console.log('🎨 Generating app icons...\n');
+    console.log('Generating app icons...\n');
 
-    // Read SVG files
-    const colorSvg = fs.readFileSync(path.join(PUBLIC_DIR, 'app-icon-color.svg'));
+    const fullSvg = fs.readFileSync(path.join(PUBLIC_DIR, 'logo-caisse-secours.svg'));
+    const foregroundSvg = fs.readFileSync(path.join(PUBLIC_DIR, 'app-icon-foreground.svg'));
     const stagingSvg = fs.readFileSync(path.join(PUBLIC_DIR, 'app-icon-staging.svg'));
 
-    // Generate color icons for main flavor (release)
-    console.log('📱 Generating color icons (main/release flavor)...');
-
-    // Favicon
-    await sharp(colorSvg)
-      .resize(32, 32, { fit: 'contain', background: { r: 245, g: 158, b: 11 } })
+    await sharp(fullSvg)
+      .resize(32, 32, { fit: 'contain', background: GREEN })
       .png()
       .toFile(path.join(PUBLIC_DIR, 'favicon-32x32.png'));
-    console.log('  ✓ favicon-32x32.png');
+    console.log('  favicon-32x32.png');
 
-    // App icons for different Android densities in src/main/res
+    console.log('Main flavor (legacy, round, foreground)...');
     for (const density of densities) {
       const dirPath = path.join(MAIN_RES_DIR, `mipmap-${density.name}`);
-      if (!fs.existsSync(dirPath)) {
-        fs.mkdirSync(dirPath, { recursive: true });
+      const full = await render(fullSvg, density.size, GREEN);
+      await writePng(dirPath, 'ic_launcher.png', full);
+      if (density.name !== 'ldpi') {
+        await writePng(dirPath, 'ic_launcher_round.png', full);
+        await writePng(dirPath, 'ic_launcher_foreground.png', await render(foregroundSvg, density.size, { r: 0, g: 0, b: 0, alpha: 0 }));
       }
-
-      await sharp(colorSvg)
-        .resize(density.size, density.size, { fit: 'contain', background: { r: 245, g: 158, b: 11 } })
-        .png()
-        .toFile(path.join(dirPath, 'ic_launcher.png'));
-      console.log(`  ✓ src/main/res/mipmap-${density.name}/ic_launcher.png (${density.size}x${density.size})`);
+      console.log(`  mipmap-${density.name} (${density.size}x${density.size})`);
     }
 
-    // Generate staging (monocrome) icons in src/staging/res
-    console.log('\n⚫ Generating monocrome icons (staging flavor)...');
-
+    console.log('Normal flavor (foreground override)...');
     for (const density of densities) {
-      const stagingDirPath = path.join(STAGING_RES_DIR, `mipmap-${density.name}`);
-      if (!fs.existsSync(stagingDirPath)) {
-        fs.mkdirSync(stagingDirPath, { recursive: true });
-      }
+      if (density.name === 'ldpi') continue;
+      const buffer = await render(foregroundSvg, density.size, { r: 0, g: 0, b: 0, alpha: 0 });
+      await writePng(path.join(NORMAL_RES_DIR, `mipmap-${density.name}`), 'ic_launcher_foreground.png', buffer);
+      console.log(`  normal/mipmap-${density.name}`);
+    }
 
-      await sharp(stagingSvg)
+    console.log('Staging flavor (monochrome, unchanged design)...');
+    for (const density of densities) {
+      const buffer = await sharp(stagingSvg)
         .resize(density.size, density.size, { fit: 'contain', background: { r: 107, g: 114, b: 128 } })
         .png()
-        .toFile(path.join(stagingDirPath, 'ic_launcher.png'));
-      console.log(`  ✓ src/staging/res/mipmap-${density.name}/ic_launcher.png (${density.size}x${density.size})`);
+        .toBuffer();
+      await writePng(path.join(STAGING_RES_DIR, `mipmap-${density.name}`), 'ic_launcher.png', buffer);
     }
+    console.log('  staging done');
 
-    console.log('\n✅ Icon generation completed!\n');
-    console.log('📝 Next steps:');
+    console.log('\nIcon generation completed!');
+    console.log('Next steps:');
     console.log('   1. Run: npm run build');
     console.log('   2. Run: npx cap sync android');
-    console.log('   3. Build APK: ./build-android.bat staging debug\n');
-
+    console.log('   3. Build APKs\n');
   } catch (error) {
-    console.error('❌ Error generating icons:', error.message);
+    console.error('Error generating icons:', error.message);
     process.exit(1);
   }
 }
