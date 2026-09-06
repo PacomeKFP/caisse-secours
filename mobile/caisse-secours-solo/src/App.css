@@ -1249,6 +1249,10 @@ button {
   white-space: nowrap;
 }
 
+.row-title.up {
+  color: var(--primary-dark);
+}
+
 .row-sub {
   font-size: 0.8125rem;
   color: #6e6e73;
@@ -1384,6 +1388,39 @@ button {
   background: var(--accent);
   margin-right: 0.35rem;
   vertical-align: 1px;
+}
+
+.error-box {
+  background: var(--danger-tint);
+  color: var(--danger);
+  border-radius: 14px;
+  padding: 0.8rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  margin-bottom: 0.85rem;
+}
+
+.tranche-num {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  background: #f2f4f7;
+  color: var(--ink-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  font-weight: 700;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.tranche-num .status-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  margin: 0;
+  border: 2px solid var(--surface);
 }
 
 .chart {
