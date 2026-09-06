@@ -7,7 +7,7 @@ import ExportSection from './ExportSection'
 type SectionId = 'backup' | 'sync' | 'archive' | 'data'
 
 export default function SettingsPage() {
-  const [open, setOpen] = useState<SectionId>('backup')
+  const [open, setOpen] = useState<SectionId | null>('backup')
   const [delay, setDelay] = useState(3)
   const [archived, setArchived] = useState(0)
   const [actives, setActives] = useState(0)
@@ -32,7 +32,7 @@ export default function SettingsPage() {
 
   useEffect(refresh, [])
 
-  const toggle = (id: SectionId) => setOpen(open === id ? open : id)
+  const toggle = (id: SectionId) => setOpen(open === id ? null : id)
 
   const changeDelay = async (next: number) => {
     const clamped = Math.min(12, Math.max(1, next))
@@ -171,7 +171,7 @@ interface SectionProps {
   icon: ReactNode
   title: string
   hint: string
-  open: SectionId
+  open: SectionId | null
   onToggle: (id: SectionId) => void
   children: ReactNode
 }

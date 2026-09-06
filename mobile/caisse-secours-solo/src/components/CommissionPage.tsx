@@ -201,34 +201,22 @@ export default function CommissionPage() {
       </div>
 
       {/* Tabs */}
-      <div style={{ display: 'flex', gap: '1rem', marginBottom: '2rem', borderBottom: '1px solid #e0e0e0' }}>
+      <div className="segmented" role="tablist" aria-label="Commissions">
         <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'history'}
+          className={activeTab === 'history' ? 'active' : ''}
           onClick={() => setActiveTab('history')}
-          style={{
-            flex: 1,
-            padding: '1rem',
-            border: 'none',
-            backgroundColor: 'transparent',
-            borderBottom: activeTab === 'history' ? '3px solid #007AFF' : 'none',
-            color: activeTab === 'history' ? '#007AFF' : '#666',
-            fontWeight: activeTab === 'history' ? '600' : '400',
-            cursor: 'pointer'
-          }}
         >
           Historique
         </button>
         <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'config'}
+          className={activeTab === 'config' ? 'active' : ''}
           onClick={() => setActiveTab('config')}
-          style={{
-            flex: 1,
-            padding: '1rem',
-            border: 'none',
-            backgroundColor: 'transparent',
-            borderBottom: activeTab === 'config' ? '3px solid #007AFF' : 'none',
-            color: activeTab === 'config' ? '#007AFF' : '#666',
-            fontWeight: activeTab === 'config' ? '600' : '400',
-            cursor: 'pointer'
-          }}
         >
           Configuration
         </button>
