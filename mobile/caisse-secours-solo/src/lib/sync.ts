@@ -11,4 +11,5 @@ export async function restoreLocal(snapshotData: FullExport): Promise<void> {
   await persistSet(STORAGE_KEYS.transactions, snapshotData.transactions)
   await persistSet(STORAGE_KEYS.commissions, snapshotData.commissions)
   await persistSet(STORAGE_KEYS.commissionConfig, snapshotData.commissionConfig)
+  if (snapshotData.settings) await persistSet(STORAGE_KEYS.settings, snapshotData.settings)
 }

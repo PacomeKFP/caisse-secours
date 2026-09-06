@@ -5,6 +5,7 @@ export const STORAGE_KEYS = {
   transactions: 'cs.transactions',
   commissions: 'cs.commissions',
   commissionConfig: 'cs.commissionConfig',
+  settings: 'cs.settings',
   seeded: 'cs.v1.seeded',
 } as const
 
@@ -34,3 +35,9 @@ export function createDefaultCommissionConfig(): CommissionConfig[] {
 
 export const COMMISSION_SYSTEM = 'COMMISSION_SYSTEM'
 export const APP_EXPORT_VERSION = '1.0.0'
+
+export const DEFAULT_ARCHIVE_DELAY_MONTHS = 3
+
+export function defaultSettings(): { archiveDelayMonths: number } {
+  return { archiveDelayMonths: DEFAULT_ARCHIVE_DELAY_MONTHS }
+}

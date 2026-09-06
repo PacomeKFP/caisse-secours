@@ -52,6 +52,8 @@ export async function initDB(): Promise<void> {
         matricule TEXT NOT NULL,
         nom TEXT NOT NULL,
         telephone TEXT NOT NULL,
+        archived INTEGER NOT NULL DEFAULT 0,
+        archived_at TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
@@ -88,9 +90,25 @@ export async function initDB(): Promise<void> {
         ordre INTEGER NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+
       CREATE INDEX IF NOT EXISTS idx_transactions_client_id ON transactions(client_id);
       CREATE INDEX IF NOT EXISTS idx_transactions_created_at ON transactions(created_at);
     `)
+
+    for (const migration of [
+      'ALTER TABLE clients ADD COLUMN archived INTEGER NOT NULL DEFAULT 0',
+      'ALTER TABLE clients ADD COLUMN archived_at TEXT',
+    ]) {
+      try {
+        await db!.execute(migration)
+      } catch {
+        /* colonne déjà présente */
+      }
+    }
 
     // Seed commission_config si vide
     const configCount = await db!.query('SELECT COUNT(*) as count FROM commission_config')
@@ -144,6 +162,8 @@ function rowToClient(row: Record<string, unknown>): Client {
     matricule: row.matricule as string,
     nom: row.nom as string,
     telephone: row.telephone as string,
+    archived: Number(row.archived ?? 0) === 1,
+    archivedAt: (row.archived_at as string | null) ?? null,
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
   }
@@ -226,21 +246,23 @@ export async function getClients(): Promise<Client[]> {
   }
 }
 
-export async function saveClient(client: Omit<Client, 'id' | 'createdAt' | 'updatedAt'>): Promise<Client> {
+export async function saveClient(client: Omit<Client, 'id' | 'createdAt' | 'updatedAt' | 'archived' | 'archivedAt'>): Promise<Client> {
   const db = getDB()
   if (!db) throw new Error('Database not initialized') // Cannot save on web platform
   try {
     const newClient: Client = {
       ...client,
+      archived: false,
+      archivedAt: null,
       id: generateId(),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     }
 
     await db.run(
-      `INSERT INTO clients (id, matricule, nom, telephone, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [newClient.id, newClient.matricule, newClient.nom, newClient.telephone, newClient.createdAt, newClient.updatedAt]
+      `INSERT INTO clients (id, matricule, nom, telephone, archived, archived_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [newClient.id, newClient.matricule, newClient.nom, newClient.telephone, 0, null, newClient.createdAt, newClient.updatedAt]
     )
 
     return newClient
@@ -248,6 +270,39 @@ export async function saveClient(client: Omit<Client, 'id' | 'createdAt' | 'upda
     console.error('Error saving client:', error)
     throw error
   }
+}
+
+export async function archiveClient(id: string): Promise<void> {
+  const db = getDB()
+  if (!db) throw new Error('Database not initialized')
+  const now = new Date().toISOString()
+  await db.run('UPDATE clients SET archived = 1, archived_at = ?, updated_at = ? WHERE id = ?', [now, now, id])
+}
+
+export async function unarchiveClient(id: string): Promise<void> {
+  const db = getDB()
+  if (!db) throw new Error('Database not initialized')
+  await db.run('UPDATE clients SET archived = 0, archived_at = NULL, updated_at = ? WHERE id = ?', [new Date().toISOString(), id])
+}
+
+export async function getSettings(): Promise<{ archiveDelayMonths: number }> {
+  const db = getDB()
+  if (!db) return { archiveDelayMonths: 3 }
+  try {
+    const result = await db.query('SELECT value FROM settings WHERE key = ?', ['archiveDelayMonths'])
+    const raw = result.values?.[0]?.value ?? result.values?.[0]?.[0]
+    const delay = Number(raw)
+    return { archiveDelayMonths: Number.isFinite(delay) ? Math.min(24, Math.max(1, Math.round(delay))) : 3 }
+  } catch {
+    return { archiveDelayMonths: 3 }
+  }
+}
+
+export async function saveSettings(settings: { archiveDelayMonths: number }): Promise<void> {
+  const db = getDB()
+  if (!db) throw new Error('Database not initialized')
+  const delay = Math.min(24, Math.max(1, Math.round(settings.archiveDelayMonths) || 3))
+  await db.run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', ['archiveDelayMonths', String(delay)])
 }
 
 export async function importClients(clientsData: Array<{
@@ -289,9 +344,9 @@ export async function importClients(clientsData: Array<{
         const updatedAt = clientData.updatedAt || new Date().toISOString()
 
         await db.run(
-          `INSERT INTO clients (id, matricule, nom, telephone, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-          [clientId, clientData.matricule, clientData.nom, clientData.telephone, createdAt, updatedAt]
+          `INSERT INTO clients (id, matricule, nom, telephone, archived, archived_at, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [clientId, clientData.matricule, clientData.nom, clientData.telephone, 0, null, createdAt, updatedAt]
         )
 
         imported++
@@ -355,7 +410,17 @@ export async function getClientsWithBalance(): Promise<ClientWithBalance[]> {
   return Promise.all(
     clients.map(async (client) => {
       const balances = await calculateClientBalances(client.id)
-      return { ...client, ...balances }
+      const db = getDB()
+      let lastActivityAt: string | null = client.createdAt
+      if (db) {
+        try {
+          const result = await db.query('SELECT MAX(created_at) as latest FROM transactions WHERE client_id = ?', [client.id])
+          lastActivityAt = (result.values?.[0]?.latest as string | null) ?? client.createdAt
+        } catch {
+          lastActivityAt = client.createdAt
+        }
+      }
+      return { ...client, ...balances, lastActivityAt }
     })
   )
 }
@@ -531,7 +596,7 @@ export async function previewCommissions(moisAnnee: string): Promise<{
     const previews: CommissionPreview[] = []
 
     for (const client of clients) {
-      if (client.soldeBrut <= 0) continue
+      if (client.archived || client.soldeBrut <= 0) continue
       const { commission, tranche } = calculateCommission(client.soldeBrut, config)
       if (commission > 0 && tranche) {
         previews.push({ client, soldeBrut: client.soldeBrut, commission, tranche })

@@ -3,6 +3,8 @@ export interface Client {
   matricule: string
   nom: string
   telephone: string
+  archived?: boolean
+  archivedAt?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -53,7 +55,11 @@ export interface StandardExportFormat {
 }
 
 // Types pour la navigation
-export type TabType = 'dashboard' | 'clients' | 'commissions'
+export type TabType = 'dashboard' | 'clients' | 'commissions' | 'settings'
+
+export interface AppSettings {
+  archiveDelayMonths: number
+}
 
 export interface CommissionConfig extends Record<string, unknown> {
   id: string
@@ -81,6 +87,7 @@ export interface ClientWithBalance extends Client {
   totalDepots: number
   totalRetraits: number
   totalCommissions: number
+  lastActivityAt: string | null
 }
 
 export interface CommissionPreview {

@@ -1,4 +1,4 @@
-import type { Client, ClientWithBalance, Commission, CommissionConfig, CommissionPreview, Transaction } from '../types'
+import type { AppSettings, Client, ClientWithBalance, Commission, CommissionConfig, CommissionPreview, Transaction } from '../types'
 
 export interface ExportFilter {
   from?: string
@@ -17,6 +17,7 @@ export interface FullExport {
   transactions: Transaction[]
   commissions: Commission[]
   commissionConfig: CommissionConfig[]
+  settings: AppSettings
   metadata: ExportMetadata
 }
 
@@ -41,11 +42,37 @@ export interface TodayStats {
   totalTransactions: number
 }
 
+export interface DayPoint {
+  label: string
+  total: number
+}
+
+export interface Insights {
+  totalNet: number
+  totalBrut: number
+  collected7: number
+  collected30: number
+  depots30: number
+  retraits30: number
+  transactions30: number
+  ticketMoyen30: number
+  nouveaux30: number
+  actifs30: number
+  archives: number
+  topCollecteur: { nom: string; total: number } | null
+  daily7: DayPoint[]
+}
+
 export interface StorageProvider {
   init(): Promise<void>
   generateMatricule(): Promise<string>
   clients(): Promise<Client[]>
-  saveClient(input: Omit<Client, 'id' | 'createdAt' | 'updatedAt'>): Promise<Client>
+  saveClient(input: Omit<Client, 'id' | 'createdAt' | 'updatedAt' | 'archived' | 'archivedAt'>): Promise<Client>
+  archiveClient(id: string): Promise<void>
+  unarchiveClient(id: string): Promise<void>
+  runAutoArchive(): Promise<number>
+  settings(): Promise<AppSettings>
+  saveSettings(settings: AppSettings): Promise<void>
   importClients(rows: Array<Partial<Client> & { matricule: string; nom: string; telephone: string }>): Promise<ImportResult>
   transactions(clientId?: string, filter?: TransactionFilter): Promise<Transaction[]>
   saveTransaction(input: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt' | 'commissionCollected'>): Promise<Transaction>
@@ -59,6 +86,7 @@ export interface StorageProvider {
   collectCommissions(moisAnnee: string): Promise<{ collected: number; total: number }>
   commissions(clientId?: string, moisAnnee?: string): Promise<Commission[]>
   todayStats(): Promise<TodayStats>
+  insights(): Promise<Insights>
   totalBalances(): Promise<{ totalBrut: number; totalNet: number }>
   activeClientsCount(): Promise<number>
   totalCommissionsThisMonth(): Promise<number>

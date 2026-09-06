@@ -10,6 +10,8 @@ function mapClient(raw: Record<string, unknown>): Client | null {
     matricule: String(raw.matricule),
     nom: normalizeText(String(raw.nom)),
     telephone: String(raw.telephone ?? '0'),
+    archived: raw.archived === true,
+    archivedAt: typeof raw.archivedAt === 'string' ? raw.archivedAt : null,
     createdAt: parseSeedDate(raw.createdAt),
     updatedAt: parseSeedDate(raw.updatedAt),
   }

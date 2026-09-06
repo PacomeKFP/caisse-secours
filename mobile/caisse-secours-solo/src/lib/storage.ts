@@ -6,6 +6,11 @@ export {
   generateMatricule,
   getClients,
   saveClient,
+  archiveClient,
+  unarchiveClient,
+  runAutoArchive,
+  getSettings,
+  saveSettings,
   importClients,
   getTransactions,
   saveTransaction,
@@ -22,6 +27,7 @@ export {
   collectCommissions,
   getCommissions,
   getTodayStats,
+  getInsights,
   getTotalClientsBalance,
   getTotalClientsBalances,
   getTotalCommissionsThisMonth,
@@ -32,4 +38,4 @@ export {
   getTransactionsForExport
 } from './storage-localStorage'
 
-export type { Client, Transaction, CommissionConfig, Commission, ClientWithBalance, CommissionPreview } from '../types'
+export type { AppSettings, Client, Transaction, CommissionConfig, Commission, ClientWithBalance, CommissionPreview } from '../types'

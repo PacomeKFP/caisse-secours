@@ -1,7 +1,7 @@
-import type { Client, Commission, CommissionConfig, Transaction } from '../types'
+import type { AppSettings, Client, Commission, CommissionConfig, Transaction } from '../types'
 import { persistGet, persistSet } from './persist'
-import { APP_EXPORT_VERSION, COMMISSION_SYSTEM, STORAGE_KEYS, createDefaultCommissionConfig, generateId as newId } from './storage-constants'
-import { balancesFromTransactions, commissionForSolde, inExportRange, nextMatricule, validateCommissionConfig } from './domain'
+import { APP_EXPORT_VERSION, COMMISSION_SYSTEM, STORAGE_KEYS, createDefaultCommissionConfig, generateId as newId, defaultSettings } from './storage-constants'
+import { balancesFromTransactions, commissionForSolde, inExportRange, isStale, lastActivityOf, nextMatricule, validateCommissionConfig } from './domain'
 import type { ExportFilter, FullExport, StorageProvider, TransactionFilter } from './storage-contract'
 
 async function loadClients(): Promise<Client[]> {
@@ -20,6 +20,10 @@ async function loadConfig(): Promise<CommissionConfig[]> {
   return persistGet<CommissionConfig[]>(STORAGE_KEYS.commissionConfig, [])
 }
 
+async function loadSettings(): Promise<AppSettings> {
+  return persistGet<AppSettings>(STORAGE_KEYS.settings, defaultSettings())
+}
+
 function applyTransactionFilter(transactions: Transaction[], filter?: TransactionFilter): Transaction[] {
   if (!filter || filter === 'all') return transactions
   if (filter === 'commission') return transactions.filter((transaction) => transaction.sourceDestination === COMMISSION_SYSTEM)
@@ -31,6 +35,9 @@ export const provider: StorageProvider = {
   async init(): Promise<void> {
     const config = await loadConfig()
     if (config.length === 0) await persistSet(STORAGE_KEYS.commissionConfig, createDefaultCommissionConfig())
+    const settings = await loadSettings()
+    if (!settings || !Number.isFinite(settings.archiveDelayMonths)) await persistSet(STORAGE_KEYS.settings, defaultSettings())
+    await provider.runAutoArchive()
   },
 
   async generateMatricule(): Promise<string> {
@@ -42,11 +49,63 @@ export const provider: StorageProvider = {
   },
 
   async saveClient(input): Promise<Client> {
-    const client: Client = { ...input, id: newId(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
+    const client: Client = { ...input, archived: false, archivedAt: null, id: newId(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
     const clients = await loadClients()
     clients.push(client)
     await persistSet(STORAGE_KEYS.clients, clients)
     return client
+  },
+
+  async archiveClient(id): Promise<void> {
+    const clients = await loadClients()
+    const client = clients.find((item) => item.id === id)
+    if (!client || client.archived) return
+    client.archived = true
+    client.archivedAt = new Date().toISOString()
+    client.updatedAt = client.archivedAt
+    await persistSet(STORAGE_KEYS.clients, clients)
+  },
+
+  async unarchiveClient(id): Promise<void> {
+    const clients = await loadClients()
+    const client = clients.find((item) => item.id === id)
+    if (!client || !client.archived) return
+    client.archived = false
+    client.archivedAt = null
+    client.updatedAt = new Date().toISOString()
+    await persistSet(STORAGE_KEYS.clients, clients)
+  },
+
+  async runAutoArchive(): Promise<number> {
+    const [clients, transactions, settings] = await Promise.all([loadClients(), loadTransactions(), loadSettings()])
+    const delay = settings.archiveDelayMonths || 3
+    const grouped = new Map<string, string>()
+    for (const transaction of transactions) {
+      const latest = grouped.get(transaction.clientId)
+      if (!latest || transaction.createdAt > latest) grouped.set(transaction.clientId, transaction.createdAt)
+    }
+    let archived = 0
+    for (const client of clients) {
+      if (client.archived) continue
+      const activity = grouped.get(client.id) ?? client.createdAt
+      if (isStale(activity, delay)) {
+        client.archived = true
+        client.archivedAt = new Date().toISOString()
+        client.updatedAt = client.archivedAt
+        archived += 1
+      }
+    }
+    if (archived > 0) await persistSet(STORAGE_KEYS.clients, clients)
+    return archived
+  },
+
+  async settings(): Promise<AppSettings> {
+    return loadSettings()
+  },
+
+  async saveSettings(next): Promise<void> {
+    const delay = Math.min(24, Math.max(1, Math.round(next.archiveDelayMonths) || 3))
+    await persistSet(STORAGE_KEYS.settings, { archiveDelayMonths: delay })
   },
 
   async importClients(rows) {
@@ -69,6 +128,8 @@ export const provider: StorageProvider = {
         matricule: row.matricule,
         nom: row.nom,
         telephone: row.telephone,
+        archived: row.archived === true,
+        archivedAt: typeof row.archivedAt === 'string' ? row.archivedAt : null,
         createdAt: row.createdAt || now,
         updatedAt: row.updatedAt || now,
       })
@@ -96,6 +157,14 @@ export const provider: StorageProvider = {
     const transactions = await loadTransactions()
     transactions.push(transaction)
     await persistSet(STORAGE_KEYS.transactions, transactions)
+    const clients = await loadClients()
+    const client = clients.find((item) => item.id === transaction.clientId)
+    if (client?.archived) {
+      client.archived = false
+      client.archivedAt = null
+      client.updatedAt = transaction.createdAt
+      await persistSet(STORAGE_KEYS.clients, clients)
+    }
     return transaction
   },
 
@@ -134,7 +203,10 @@ export const provider: StorageProvider = {
       if (list) list.push(transaction)
       else grouped.set(transaction.clientId, [transaction])
     }
-    return clients.map((client) => ({ ...client, ...balancesFromTransactions(grouped.get(client.id) ?? []) }))
+    return clients.map((client) => {
+      const owned = grouped.get(client.id) ?? []
+      return { ...client, ...balancesFromTransactions(owned), lastActivityAt: lastActivityOf(owned, client.createdAt) }
+    })
   },
 
   async commissionConfig() {
@@ -151,7 +223,7 @@ export const provider: StorageProvider = {
   async previewCommissions(moisAnnee) {
     if (await isMonthCollected(moisAnnee)) return { previews: [], alreadyCollected: true }
     const config = await loadConfig()
-    const clients = await provider.clientsWithBalance()
+    const clients = (await provider.clientsWithBalance()).filter((client) => !client.archived)
     const previews = []
     for (const client of clients) {
       if (client.soldeBrut <= 0) continue
@@ -239,11 +311,12 @@ export const provider: StorageProvider = {
   },
 
   async exportAll(filter?) {
-    const [clients, transactions, commissions, commissionConfig] = await Promise.all([
+    const [clients, transactions, commissions, commissionConfig, settings] = await Promise.all([
       loadClients(),
       loadTransactions(),
       loadCommissions(),
       loadConfig(),
+      loadSettings(),
     ])
     const keptTransactions = transactions.filter((transaction) => inExportRange(transaction.createdAt, filter?.from, filter?.to))
     const keptCommissions = commissions.filter((commission) => inExportRange(commission.createdAt, filter?.from, filter?.to))
@@ -252,6 +325,7 @@ export const provider: StorageProvider = {
       transactions: keptTransactions,
       commissions: keptCommissions,
       commissionConfig,
+      settings,
       metadata: {
         exportDate: new Date().toISOString(),
         source: 'mobile',
@@ -260,6 +334,88 @@ export const provider: StorageProvider = {
       },
     }
     return payload
+  },
+
+  async insights() {
+    const [clients, transactions] = await Promise.all([loadClients(), loadTransactions()])
+    const now = Date.now()
+    const day = 24 * 60 * 60 * 1000
+    const month = 30 * day
+    const midnight = new Date()
+    midnight.setHours(0, 0, 0, 0)
+    const midnightTime = midnight.getTime()
+    const startOf = (iso: string) => {
+      const date = new Date(iso)
+      date.setHours(0, 0, 0, 0)
+      return date.getTime()
+    }
+    const daily7 = Array.from({ length: 7 }, (_, index) => {
+      const time = midnightTime - (6 - index) * day
+      return {
+        label: new Date(time).toLocaleDateString('fr-FR', { weekday: 'narrow' }),
+        total: 0,
+      }
+    })
+    let collected7 = 0
+    let collected30 = 0
+    let depots30 = 0
+    let retraits30 = 0
+    let transactions30 = 0
+    let ticketSum30 = 0
+    let totalNet = 0
+    let totalBrut = 0
+    const perClient = new Map<string, number>()
+    const activeIds = new Set<string>()
+    const names = new Map(clients.map((client) => [client.id, client.nom]))
+    for (const transaction of transactions) {
+      if (transaction.sourceDestination === COMMISSION_SYSTEM) {
+        totalNet -= transaction.montant
+        continue
+      }
+      const age = now - new Date(transaction.createdAt).getTime()
+      if (transaction.type === 'depot') {
+        totalBrut += transaction.montant
+        totalNet += transaction.montant
+        if (age <= 7 * day) collected7 += transaction.montant
+        if (age <= month) {
+          collected30 += transaction.montant
+          depots30 += transaction.montant
+          perClient.set(transaction.clientId, (perClient.get(transaction.clientId) ?? 0) + transaction.montant)
+        }
+        const slot = Math.floor((midnightTime - startOf(transaction.createdAt)) / day)
+        if (slot >= 0 && slot < 7) daily7[6 - slot].total += transaction.montant
+      } else {
+        totalBrut -= transaction.montant
+        totalNet -= transaction.montant
+        if (age <= month) retraits30 += transaction.montant
+      }
+      if (age <= month) {
+        transactions30 += 1
+        ticketSum30 += transaction.montant
+        activeIds.add(transaction.clientId)
+      }
+    }
+    let topCollecteur: { nom: string; total: number } | null = null
+    for (const [clientId, total] of perClient) {
+      if (!topCollecteur || total > topCollecteur.total) {
+        topCollecteur = { nom: names.get(clientId) ?? 'Client', total }
+      }
+    }
+    return {
+      totalNet,
+      totalBrut,
+      collected7,
+      collected30,
+      depots30,
+      retraits30,
+      transactions30,
+      ticketMoyen30: transactions30 === 0 ? 0 : Math.round(ticketSum30 / transactions30),
+      nouveaux30: clients.filter((client) => now - new Date(client.createdAt).getTime() <= month).length,
+      actifs30: activeIds.size,
+      archives: clients.filter((client) => client.archived).length,
+      topCollecteur,
+      daily7,
+    }
   },
 }
 
@@ -274,7 +430,12 @@ export const initDB = () => provider.init()
 export const generateId = () => newId()
 export const generateMatricule = () => provider.generateMatricule()
 export const getClients = () => provider.clients()
-export const saveClient = (input: Omit<Client, 'id' | 'createdAt' | 'updatedAt'>) => provider.saveClient(input)
+export const saveClient = (input: Omit<Client, 'id' | 'createdAt' | 'updatedAt' | 'archived' | 'archivedAt'>) => provider.saveClient(input)
+export const archiveClient = (id: string) => provider.archiveClient(id)
+export const unarchiveClient = (id: string) => provider.unarchiveClient(id)
+export const runAutoArchive = () => provider.runAutoArchive()
+export const getSettings = () => provider.settings()
+export const saveSettings = (settings: AppSettings) => provider.saveSettings(settings)
 export const importClients = (rows: Array<Partial<Client> & { matricule: string; nom: string; telephone: string }>) => provider.importClients(rows)
 export const getTransactions = (clientId?: string, filter?: TransactionFilter) => provider.transactions(clientId, filter)
 export const saveTransaction = (input: Omit<Transaction, 'id' | 'createdAt' | 'updatedAt' | 'commissionCollected'>) => provider.saveTransaction(input)
@@ -294,6 +455,7 @@ export const getTodayStats = async () => {
   const stats = await provider.todayStats()
   return { ...stats, todayTransactions: await provider.transactions() }
 }
+export const getInsights = () => provider.insights()
 export const getTotalClientsBalances = () => provider.totalBalances()
 export const getTotalClientsBalance = async () => (await provider.totalBalances()).totalBrut
 export const getTotalCommissionsThisMonth = () => provider.totalCommissionsThisMonth()

@@ -86,3 +86,51 @@ export function inExportRange(createdAt: string, from?: string, to?: string): bo
   if (to && createdAt > to) return false
   return true
 }
+
+export function lastActivityOf(transactions: Transaction[], fallback: string): string | null {
+  let latest: string | null = null
+  for (const transaction of transactions) {
+    if (!latest || transaction.createdAt > latest) latest = transaction.createdAt
+  }
+  return latest ?? fallback
+}
+
+export function isStale(lastActivityAt: string | null, delayMonths: number, now = Date.now()): boolean {
+  if (!lastActivityAt) return true
+  const limit = delayMonths * 30 * 24 * 60 * 60 * 1000
+  return now - new Date(lastActivityAt).getTime() > limit
+}
+
+export function relativeDate(iso: string | null): string {
+  if (!iso) return 'Jamais'
+  const diff = Date.now() - new Date(iso).getTime()
+  const minute = 60 * 1000
+  const hour = 60 * minute
+  const day = 24 * hour
+  if (diff < hour) {
+    const minutes = Math.max(1, Math.floor(diff / minute))
+    return `Il y a ${minutes} min`
+  }
+  if (diff < day) {
+    const hours = Math.floor(diff / hour)
+    return `Il y a ${hours} h`
+  }
+  if (diff < 30 * day) {
+    const days = Math.floor(diff / day)
+    return days === 1 ? 'Hier' : `Il y a ${days} j`
+  }
+  return new Date(iso).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: '2-digit' })
+}
+
+export function initials(nom: string): string {
+  const parts = nom.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+}
+
+export function avatarHue(nom: string): number {
+  let hash = 0
+  for (let index = 0; index < nom.length; index += 1) hash = (hash * 31 + nom.charCodeAt(index)) % 360
+  return hash
+}
