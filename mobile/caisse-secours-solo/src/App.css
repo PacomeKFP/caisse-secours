@@ -36,16 +36,23 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 #root {
- width: 100vw;
+ width: 100%;
+}
+
+html,
+body {
+  overflow-x: clip;
 }
 .app {
   min-height: 100vh;
   display: flex;
+  width: 100%;
   max-width: 430px;
   margin: 0 auto;
   flex-direction: column;
   background: var(--bg);
   box-shadow: 0 0 0 1px var(--line);
+  overflow-x: clip;
 }
 
 .header {
@@ -498,7 +505,7 @@ button {
 
 /* Dashboard Styles */
 .dashboard {
-  padding: 1rem 1rem 7rem;
+  padding: 1rem 1rem 7.5rem;
 }
 
 .dashboard-header {
@@ -551,11 +558,12 @@ button {
 }
 
 .hero-value {
-  font-size: 2rem;
+  font-size: clamp(1.5rem, 8vw, 2rem);
   font-weight: 800;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   margin-bottom: 0.9rem;
+  overflow-wrap: break-word;
 }
 
 .hero-row {
@@ -645,8 +653,7 @@ button {
 
 /* Synchronization Styles */
 .sync-page {
-  padding: 1rem 1.5rem;
-  padding-bottom: 5rem; /* Space for bottom nav */
+  padding: 1rem 1rem 7.5rem;
 }
 
 .sync-header {
@@ -923,7 +930,7 @@ button {
 
 /* Content adjustments for bottom nav */
 .content {
-  padding-bottom: 5rem; /* Space for bottom nav */
+  padding-bottom: 7.5rem;
 }
 
 /* FAB - Floating Action Button */
@@ -1077,10 +1084,16 @@ button {
 .preview-row,
 .preview-total {
   display: grid;
-  grid-template-columns: 2fr 1.5fr 1.5fr;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1.5fr);
   gap: 0.5rem;
   padding: 0.75rem 1rem;
   font-size: 0.875rem;
+}
+
+.preview-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 
 .preview-header {
@@ -1663,7 +1676,7 @@ button {
 }
 
 .detail-page {
-  padding-bottom: 7rem;
+  padding-bottom: 7.5rem;
 }
 
 .detail-header {
