@@ -16,11 +16,13 @@ export const exportToDocuments = async (data: Record<string, unknown>, filename?
     
     if (Capacitor.isNativePlatform()) {
       // Sur mobile natif, utiliser Capacitor Filesystem
+      await ensureExportDirectory()
       await Filesystem.writeFile({
         path: `CaisseSecours/${finalFilename}`,
         data: JSON.stringify(data, null, 2),
         directory: Directory.Documents,
-        encoding: Encoding.UTF8
+        encoding: Encoding.UTF8,
+        recursive: true,
       })
       
       return {
