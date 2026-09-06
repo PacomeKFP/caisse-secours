@@ -130,13 +130,13 @@ export default function Dashboard() {
           const Icon = tile.icon
           return (
             <div key={tile.key} className="stat-card">
-              <div className="stat-icon" style={{ background: tile.tint }}>
-                <Icon size={20} style={{ color: tile.color }} />
+              <div className="stat-top">
+                <span className="stat-icon" style={{ background: tile.tint }}>
+                  <Icon size={17} style={{ color: tile.color }} />
+                </span>
+                <span className="stat-label">{tile.label}</span>
               </div>
-              <div className="stat-content">
-                <p className="stat-value">{values[tile.key]}</p>
-                <p className="stat-label">{tile.label}</p>
-              </div>
+              <p className="stat-value">{values[tile.key]}</p>
             </div>
           )
         })}
