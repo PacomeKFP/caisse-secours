@@ -145,14 +145,14 @@ export default function Dashboard() {
       <p className="section-title">Commissions</p>
       <div className="card" style={{ cursor: 'default' }}>
         <div className="chart-head">
-          <h3><Percent size={16} aria-hidden /> Théoriques aujourd'hui</h3>
+          <h3><Percent size={16} aria-hidden /> Théoriques — mois en cours</h3>
           <strong>{money(stats?.theoriques ?? 0)}</strong>
         </div>
         <p className="hint-text" style={{ marginBottom: stats && stats.theoriquesClients > 0 ? '0.75rem' : 0 }}>
           {stats == null
             ? 'Calcul…'
             : stats.theoriquesClients === 0
-              ? 'Aucun client éligible pour le moment.'
+              ? 'Aucun dépôt non collecté ce mois-ci.'
               : `Sur ${stats.theoriquesClients} client${stats.theoriquesClients > 1 ? 's' : ''} avec dépôts ce mois-ci.`}
         </p>
         {(stats?.mois ?? []).map(month => (
