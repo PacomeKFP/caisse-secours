@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { Toaster } from 'sonner'
 import ClientsList from './components/ClientsList'
 import ClientTransactions from './components/ClientTransactions'
 import AddTransactionModal from './components/AddTransactionModal'
@@ -7,38 +8,34 @@ import Dashboard from './components/Dashboard'
 import CommissionPage from './components/CommissionPage'
 import type { Client, TabType } from './types'
 import { saveTransaction, initDB } from './lib/storage'
+import { initPersist } from './lib/persist'
+import { seedV1IfNeeded } from './lib/seed'
 import './App.css'
 
-function App() {
+export default function App() {
   const [activeTab, setActiveTab] = useState<TabType>('dashboard')
   const [selectedClient, setSelectedClient] = useState<Client | null>(null)
   const [showTransactionModal, setShowTransactionModal] = useState(false)
   const [transactionClient, setTransactionClient] = useState<Client | null>(null)
   const [dbReady, setDbReady] = useState(false)
+  const [bootLabel, setBootLabel] = useState('Initialisation de l\'application...')
 
-  // Initialize database on app startup
   useEffect(() => {
-    const initializeApp = async () => {
+    const boot = async () => {
       try {
-        console.log('[App] Starting database initialization...')
-        const startTime = Date.now()
-
+        await initPersist()
+        setBootLabel('Chargement des données...')
+        await seedV1IfNeeded()
+        setBootLabel('Préparation de la base locale...')
         await initDB()
-        console.log('[App] Database initialized in', Date.now() - startTime, 'ms')
-
+      } catch (error) {
+        console.error('Boot failed:', error)
+      } finally {
         setDbReady(true)
-      } catch (err) {
-        console.error('Failed to initialize database:', err)
-        setDbReady(true) // Still mark as ready to show UI with empty data
       }
     }
-    initializeApp()
+    boot()
   }, [])
-
-  const handleAddTransaction = (client: Client) => {
-    setTransactionClient(client)
-    setShowTransactionModal(true)
-  }
 
   const handleSaveTransaction = async (transactionData: {
     type: 'depot' | 'retrait'
@@ -46,61 +43,39 @@ function App() {
     description?: string
     sourceDestination: string
   }) => {
-    if (transactionClient) {
-      try {
-        await saveTransaction({
-          ...transactionData,
-          clientId: transactionClient.id
-        })
-        setShowTransactionModal(false)
-        setTransactionClient(null)
-      } catch (error) {
-        console.error('Failed to save transaction:', error)
-        // toast.error already called in storage layer
-      }
-    }
-  }
-
-  const renderContent = () => {
-    if (selectedClient) {
-      return (
-        <ClientTransactions
-          client={selectedClient}
-          onBack={() => setSelectedClient(null)}
-        />
-      )
-    }
-
-    switch (activeTab) {
-      case 'dashboard':
-        return <Dashboard />
-      case 'clients':
-        return (
-          <ClientsList
-            onSelectClient={setSelectedClient}
-            onAddTransaction={handleAddTransaction}
-          />
-        )
-      case 'commissions':
-        return <CommissionPage />
-      default:
-        return <Dashboard />
+    if (!transactionClient) return
+    try {
+      await saveTransaction({ ...transactionData, clientId: transactionClient.id })
+      setShowTransactionModal(false)
+      setTransactionClient(null)
+    } catch (error) {
+      console.error('Failed to save transaction:', error)
     }
   }
 
   if (!dbReady) {
     return (
       <div className="app" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh' }}>
-        <div style={{ textAlign: 'center' }}>
-          <p style={{ fontSize: '16px', color: '#666' }}>Initialisation de l'application...</p>
-        </div>
+        <p style={{ fontSize: '16px', color: '#666' }}>{bootLabel}</p>
       </div>
     )
   }
 
   return (
     <div className="app">
-      {renderContent()}
+      <Toaster position="top-center" richColors closeButton theme="light" />
+      {selectedClient ? (
+        <ClientTransactions client={selectedClient} onBack={() => setSelectedClient(null)} />
+      ) : activeTab === 'dashboard' ? (
+        <Dashboard />
+      ) : activeTab === 'clients' ? (
+        <ClientsList onSelectClient={setSelectedClient} onAddTransaction={(client) => {
+          setTransactionClient(client)
+          setShowTransactionModal(true)
+        }} />
+      ) : (
+        <CommissionPage />
+      )}
 
       {showTransactionModal && transactionClient && (
         <AddTransactionModal
@@ -113,14 +88,7 @@ function App() {
         />
       )}
 
-      {!selectedClient && (
-        <BottomNavigation
-          activeTab={activeTab}
-          onTabChange={setActiveTab}
-        />
-      )}
+      {!selectedClient && <BottomNavigation activeTab={activeTab} onTabChange={setActiveTab} />}
     </div>
   )
 }
-
-export default App

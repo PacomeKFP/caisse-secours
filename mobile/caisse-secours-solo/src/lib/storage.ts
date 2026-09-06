@@ -1,46 +1,5 @@
-// Storage abstraction layer
-// Switch between SQLite (production) and localStorage (development/fallback)
-// Simply comment/uncomment the appropriate import below
-
-// ============================================================================
-// CHOOSE ONE OF THE FOLLOWING:
-// ============================================================================
-
-// Option 1: SQLite (recommended for production - persistent offline storage)
-/*
-export {
-  initDB,
-  waitForDB,
-  generateId,
-  generateMatricule,
-  getClients,
-  saveClient,
-  importClients,
-  getTransactions,
-  saveTransaction,
-  calculateClientBalance,
-  calculateClientBalances,
-  getClientsWithBalance,
-  getCommissionConfig,
-  saveCommissionConfig,
-  calculateCommission,
-  previewCommissions,
-  collectCommissions,
-  getCommissions,
-  getTodayStats,
-  getTotalClientsBalance,
-  getTotalClientsBalances,
-  getTotalCommissionsThisMonth,
-  getActiveClientsCount,
-  exportAllData,
-  getExportRecord,
-  updateExportRecord,
-  getTransactionsForExport
-} from './storage-sqlite'
-*/
-
-// Option 2: localStorage (development/testing fallback)
-// Uncomment the block below and comment out the SQLite block above to use
+// Façade unique : l'UI ne connaît que ce contrat.
+// Aujourd'hui : localStorage via persist. Demain : SQLite derrière le même contrat.
 export {
   initDB,
   generateId,
@@ -72,7 +31,5 @@ export {
   updateExportRecord,
   getTransactionsForExport
 } from './storage-localStorage'
-
-// ============================================================================
 
 export type { Client, Transaction, CommissionConfig, Commission, ClientWithBalance, CommissionPreview } from '../types'

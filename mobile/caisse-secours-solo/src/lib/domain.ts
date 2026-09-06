@@ -6,7 +6,7 @@ export function normalizeText(value: string): string {
   return value.replace(/�/g, 'e').replace(/\s+/g, ' ').trim()
 }
 
-export function parseSeedDate(value unknown): string {
+export function parseSeedDate(value: unknown): string {
   if (typeof value !== 'string' || !value) return new Date().toISOString()
   if (value.includes('T') || /^\d{4}-\d{2}-\d{2}/.test(value)) {
     const parsed = new Date(value)
