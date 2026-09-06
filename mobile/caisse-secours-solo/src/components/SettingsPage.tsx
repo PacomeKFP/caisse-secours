@@ -1,5 +1,5 @@
 import { useState, useEffect, type ReactNode } from 'react'
-import { Archive, ChevronDown, Database, Info, RefreshCw, Save } from 'lucide-react'
+import { Archive, ChevronDown, Database, RefreshCw, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { getClients, getInsights, getSettings, getTransactions, importSeedClients, importSeedTransactions, saveSettings, runAutoArchive } from '../lib/storage'
 import ExportSection from './ExportSection'
@@ -81,9 +81,11 @@ export default function SettingsPage() {
 
       <Section
         id="backup"
-        icon={<Save size={19} aria-hidden />}
+        tint="#e3f2ec"
+        color="#0a5c48"
+        icon={<Save size={18} aria-hidden />}
         title="Sauvegarde"
-        hint="Exporte clients, transactions, commissions et barème dans un seul fichier daté, avec filtre par période."
+        hint="Clients, transactions, commissions et barème dans un seul fichier daté."
         open={open}
         onToggle={toggle}
       >
@@ -92,9 +94,11 @@ export default function SettingsPage() {
 
       <Section
         id="sync"
-        icon={<RefreshCw size={19} aria-hidden />}
+        tint="#e8effd"
+        color="#175cd3"
+        icon={<RefreshCw size={18} aria-hidden />}
         title="Synchronisation"
-        hint="Recharge les données de référence embarquées. L'import ignore ce qui existe déjà, aucun doublon possible."
+        hint="Recharge les données de référence. Ce qui existe déjà est ignoré, sans doublon."
         open={open}
         onToggle={toggle}
       >
@@ -118,9 +122,11 @@ export default function SettingsPage() {
 
       <Section
         id="archive"
-        icon={<Archive size={19} aria-hidden />}
+        tint="#faf3e3"
+        color="#93370d"
+        icon={<Archive size={18} aria-hidden />}
         title="Archivage"
-        hint="Les clients sans activité depuis le délai sont rangés aux archives. Une nouvelle transaction les réactive aussitôt."
+        hint="Les clients sans activité depuis le délai sont rangés. Une nouvelle opération les réactive."
         open={open}
         onToggle={toggle}
       >
@@ -143,9 +149,11 @@ export default function SettingsPage() {
 
       <Section
         id="data"
-        icon={<Database size={19} aria-hidden />}
+        tint="#f2f4f7"
+        color="#344054"
+        icon={<Database size={18} aria-hidden />}
         title="Données"
-        hint="Vue synthétique de l'activité récente sur cet appareil."
+        hint="Activité récente sur cet appareil."
         open={open}
         onToggle={toggle}
       >
@@ -168,6 +176,8 @@ export default function SettingsPage() {
 
 interface SectionProps {
   id: SectionId
+  tint: string
+  color: string
   icon: ReactNode
   title: string
   hint: string
@@ -176,7 +186,7 @@ interface SectionProps {
   children: ReactNode
 }
 
-function Section({ id, icon, title, hint, open, onToggle, children }: SectionProps) {
+function Section({ id, tint, color, icon, title, hint, open, onToggle, children }: SectionProps) {
   const expanded = open === id
   return (
     <div className="card accordion" style={{ cursor: 'default' }}>
@@ -186,12 +196,15 @@ function Section({ id, icon, title, hint, open, onToggle, children }: SectionPro
         aria-expanded={expanded}
         onClick={() => onToggle(id)}
       >
-        <span className="accordion-title">{icon}{title}</span>
+        <span className="accordion-title">
+          <span className="soft-check" style={{ background: tint, color }} aria-hidden>{icon}</span>
+          {title}
+        </span>
         <ChevronDown size={20} aria-hidden className={`accordion-chevron${expanded ? ' open' : ''}`} />
       </button>
       {expanded && (
         <div className="accordion-body">
-          <p className="helper"><Info size={14} aria-hidden />{hint}</p>
+          <p className="helper">{hint}</p>
           {children}
         </div>
       )}

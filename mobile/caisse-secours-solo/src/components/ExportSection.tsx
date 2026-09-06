@@ -49,9 +49,7 @@ export default function ExportSection() {
   }
 
   return (
-    <div className="card" style={{ cursor: 'default' }}>
-      <h3>Sauvegarde complète</h3>
-      <p>Clients et barème toujours inclus. Transactions et commissions filtrées par dates.</p>
+    <div>
       <div className="segmented" role="tablist" aria-label="Période d'export">
         {presets.map(item => (
           <button
