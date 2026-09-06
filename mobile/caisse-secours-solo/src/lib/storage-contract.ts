@@ -117,5 +117,6 @@ export interface StorageProvider {
   insights(): Promise<Insights>
   periodStats(fromISO: string, toISO: string): Promise<PeriodStats>
   importBackup(data: unknown): Promise<ImportResult>
+  clearAllData(): Promise<void>
   exportAll(filter?: ExportFilter): Promise<FullExport>
 }

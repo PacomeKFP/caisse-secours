@@ -1,5 +1,5 @@
 import type { Client, Commission, CommissionConfig, Transaction } from '../types'
-import { COMMISSION_SYSTEM } from './storage-constants'
+import { COMMISSION_SYSTEM, DEFAULT_COMMISSION_CONFIG, type CommissionTranche } from './storage-constants'
 import type { Balances } from './storage-contract'
 
 export function normalizeText(value: string): string {
@@ -220,4 +220,21 @@ export function looksLikeClients(rows: unknown[]): boolean {
 export function looksLikeTransactions(rows: unknown[]): boolean {
   const first = asRecord(rows[0])
   return !!first && typeof first.clientId === 'string' && Number.isFinite(Number(first.montant))
+}
+
+function configFingerprint(config: CommissionTranche[]): string {
+  return [...config]
+    .sort((a, b) => a.montantMin - b.montantMin)
+    .map(tranche => `${tranche.montantMin}-${tranche.montantMax ?? ''}:${tranche.montant}`)
+    .join('|')
+}
+
+const LEGACY_CONFIG_FINGERPRINT = '0-50000:600|50001-100000:1000|100001-500000:2500|500001-:5000'
+
+export function isLegacyCommissionConfig(config: CommissionConfig[]): boolean {
+  return configFingerprint(config) === LEGACY_CONFIG_FINGERPRINT
+}
+
+export function isDefaultCommissionConfig(config: CommissionConfig[]): boolean {
+  return configFingerprint(config) === configFingerprint(DEFAULT_COMMISSION_CONFIG)
 }

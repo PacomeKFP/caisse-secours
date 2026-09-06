@@ -14,6 +14,7 @@ export {
   importSeedClients,
   importSeedTransactions,
   importBackup,
+  clearAllData,
   getTransactions,
   saveTransaction,
   updateTransaction,

@@ -1,7 +1,7 @@
 import type { AppSettings, Client, Commission, CommissionConfig, Transaction } from '../types'
-import { persistGet, persistSet } from './persist'
+import { persistGet, persistSet, persistClearAll } from './persist'
 import { APP_EXPORT_VERSION, COMMISSION_SYSTEM, STORAGE_KEYS, createDefaultCommissionConfig, generateId as newId, defaultSettings } from './storage-constants'
-import { balancesFromTransactions, bucketLabel, commissionForSolde, currentMonth, inExportRange, isStale, lastActivityOf, looksLikeClients, looksLikeTransactions, monthLabel, nextMatricule, nextMonth, sanitizeCommission, sanitizeTransaction, validateCommissionConfig } from './domain'
+import { balancesFromTransactions, bucketLabel, commissionForSolde, currentMonth, inExportRange, isLegacyCommissionConfig, isStale, lastActivityOf, looksLikeClients, looksLikeTransactions, monthLabel, nextMatricule, nextMonth, sanitizeCommission, sanitizeTransaction, validateCommissionConfig } from './domain'
 import { fetchSeedClients, fetchSeedTransactions, migrateLegacyKeys } from './seed'
 import type { ExportFilter, FullExport, StorageProvider, TransactionFilter } from './storage-contract'
 
@@ -46,8 +46,11 @@ function pushError(errors: string[], message: string): void {
 export const provider: StorageProvider = {
   async init(): Promise<void> {
     migrateLegacyKeys()
-    const config = await loadConfig()
-    if (config.length === 0) await persistSet(STORAGE_KEYS.commissionConfig, createDefaultCommissionConfig())
+    let config = await loadConfig()
+    if (config.length === 0 || isLegacyCommissionConfig(config)) {
+      config = createDefaultCommissionConfig()
+      await persistSet(STORAGE_KEYS.commissionConfig, config)
+    }
     const settings = await loadSettings()
     if (!settings || !Number.isFinite(settings.archiveDelayMonths)) await persistSet(STORAGE_KEYS.settings, defaultSettings())
     await provider.runAutoArchive()
@@ -331,6 +334,10 @@ export const provider: StorageProvider = {
     })
   },
 
+  async clearAllData(): Promise<void> {
+    await persistClearAll()
+  },
+
   async importBackup(data) {
     const doc = (data !== null && typeof data === 'object' && !Array.isArray(data) ? data : {}) as Record<string, unknown>
     const rawList = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
@@ -592,4 +599,5 @@ export const getCommissions = (clientId?: string, moisAnnee?: string) => provide
 export const getInsights = () => provider.insights()
 export const getPeriodStats = (fromISO: string, toISO: string) => provider.periodStats(fromISO, toISO)
 export const importBackup = (data: unknown) => provider.importBackup(data)
+export const clearAllData = () => provider.clearAllData()
 export const exportAllData = (filter?: ExportFilter) => provider.exportAll(filter)

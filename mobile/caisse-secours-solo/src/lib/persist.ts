@@ -1,4 +1,4 @@
-import { STORAGE_KEYS } from './storage-constants'
+import { LEGACY_STORAGE_KEYS, STORAGE_KEYS } from './storage-constants'
 
 const memory = new Map<string, unknown>()
 let idb: IDBDatabase | null = null
@@ -52,8 +52,8 @@ async function migrateAllToIdb(): Promise<void> {
 export async function initPersist(): Promise<void> {
   if (typeof indexedDB === 'undefined') return
   try {
-    const probe = await idbGet(STORAGE_KEYS.seeded)
-    if (probe !== undefined && !localStorage.getItem(STORAGE_KEYS.seeded)) {
+    const probe = await idbGet(STORAGE_KEYS.settings)
+    if (probe !== undefined && !localStorage.getItem(STORAGE_KEYS.settings)) {
       useIdb = true
     }
   } catch {
@@ -102,4 +102,29 @@ export async function persistSet(key: string, value: unknown): Promise<void> {
 
 export function persistForget(key: string): void {
   memory.delete(key)
+}
+
+export async function persistClearAll(): Promise<void> {
+  memory.clear()
+  useIdb = false
+  const keys = [...Object.values(STORAGE_KEYS), ...Object.values(LEGACY_STORAGE_KEYS)]
+  for (const key of keys) {
+    try {
+      localStorage.removeItem(key)
+    } catch {
+      /* stockage indisponible */
+    }
+  }
+  if (typeof indexedDB === 'undefined') return
+  try {
+    const db = await openIdb()
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('kv', 'readwrite')
+      const req = tx.objectStore('kv').clear()
+      req.onsuccess = () => resolve()
+      req.onerror = () => reject(req.error)
+    })
+  } catch {
+    /* base absente */
+  }
 }

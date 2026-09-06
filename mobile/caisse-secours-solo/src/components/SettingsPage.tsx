@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react'
 import { Archive, ChevronDown, Database, RefreshCw, Save } from 'lucide-react'
 import { toast } from 'sonner'
-import { getClients, getInsights, getSettings, getTransactions, importBackup, importSeedClients, importSeedTransactions, saveSettings, runAutoArchive } from '../lib/storage'
+import { getClients, getInsights, getSettings, getTransactions, clearAllData, importBackup, importSeedClients, importSeedTransactions, saveSettings, runAutoArchive } from '../lib/storage'
 import ExportSection from './ExportSection'
 
 type SectionId = 'backup' | 'sync' | 'archive' | 'data'
@@ -16,6 +16,7 @@ export default function SettingsPage() {
   const [transactionCount, setTransactionCount] = useState(0)
   const [busy, setBusy] = useState(false)
   const [syncing, setSyncing] = useState<'clients' | 'transactions' | 'file' | null>(null)
+  const [confirmingWipe, setConfirmingWipe] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const refresh = () => {
@@ -87,6 +88,18 @@ export default function SettingsPage() {
     } finally {
       setSyncing(null)
       if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
+  const wipeAll = async () => {
+    if (!confirmingWipe) {
+      setConfirmingWipe(true)
+      return
+    }
+    try {
+      await clearAllData()
+    } finally {
+      window.location.reload()
     }
   }
 
@@ -201,6 +214,19 @@ export default function SettingsPage() {
           <span>Version</span>
           <strong>2.0</strong>
         </div>
+        <button
+          type="button"
+          className={confirmingWipe ? 'btn-danger' : 'btn btn-secondary'}
+          onClick={wipeAll}
+          style={{ width: '100%', marginTop: '0.75rem' }}
+        >
+          {confirmingWipe ? 'Confirmer : tout effacer' : 'Tout effacer…'}
+        </button>
+        {confirmingWipe && (
+          <p className="helper" style={{ marginTop: '0.6rem', marginBottom: 0 }}>
+            Supprime clients, transactions, commissions et réglages de cet appareil, puis recharge les données de référence.
+          </p>
+        )}
       </Section>
     </div>
   )

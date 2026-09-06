@@ -19,7 +19,14 @@ export const LEGACY_STORAGE_KEYS = {
 export const generateId = (): string =>
   Math.random().toString(36).substring(2) + Date.now().toString(36)
 
-export const DEFAULT_COMMISSION_CONFIG: Omit<CommissionConfig, 'id'>[] = [
+export interface CommissionTranche {
+  montantMin: number
+  montantMax: number | null
+  montant: number
+  ordre: number
+}
+
+export const DEFAULT_COMMISSION_CONFIG: CommissionTranche[] = [
   { montantMin: 0, montantMax: 20000, montant: 500, ordre: 1 },
   { montantMin: 20001, montantMax: 50000, montant: 1000, ordre: 2 },
   { montantMin: 50001, montantMax: 75000, montant: 1500, ordre: 3 },

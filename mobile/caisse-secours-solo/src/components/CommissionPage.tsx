@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react'
 import { ChevronRight, Percent, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { getCommissions, getCommissionConfig, saveCommissionConfig, generateId } from '../lib/storage'
-import { monthLabel, validateCommissionConfig } from '../lib/domain'
+import { monthLabel, validateCommissionConfig, isDefaultCommissionConfig } from '../lib/domain'
+import { createDefaultCommissionConfig } from '../lib/storage-constants'
 import type { Commission, CommissionConfig } from '../types'
 import CommissionPreviewModal from './CommissionPreviewModal'
 
@@ -77,6 +78,21 @@ export default function CommissionPage() {
     setEditingIndex(null)
     setValidationError('')
     toast.success('Tranche modifiée')
+  }
+
+  const handleResetConfig = async () => {
+    try {
+      const defaults = createDefaultCommissionConfig()
+      await saveCommissionConfig(defaults)
+      const fresh = await getCommissionConfig()
+      setConfig(fresh)
+      setSavedConfig(fresh)
+      setEditingIndex(null)
+      setValidationError('')
+      toast.success('Barème officiel restauré')
+    } catch {
+      toast.error('Restauration impossible')
+    }
   }
 
   const handleSaveConfig = async () => {
@@ -241,6 +257,11 @@ export default function CommissionPage() {
           <button type="button" className="text-btn" onClick={handleAddTranche} style={{ width: '100%' }}>
             <Plus size={16} aria-hidden /> Ajouter une tranche
           </button>
+          {!isDefaultCommissionConfig(config) && editingIndex === null && (
+            <button type="button" className="text-btn plain" onClick={handleResetConfig} style={{ width: '100%' }}>
+              Restaurer le barème officiel
+            </button>
+          )}
           <button type="button" className="btn" onClick={handleSaveConfig} style={{ width: '100%', marginTop: '0.75rem' }}>
             Enregistrer le barème
           </button>
