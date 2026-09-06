@@ -1,7 +1,7 @@
-import { useState, useEffect, type ReactNode } from 'react'
+import { useState, useEffect, useRef, type ReactNode } from 'react'
 import { Archive, ChevronDown, Database, RefreshCw, Save } from 'lucide-react'
 import { toast } from 'sonner'
-import { getClients, getInsights, getSettings, getTransactions, importSeedClients, importSeedTransactions, saveSettings, runAutoArchive } from '../lib/storage'
+import { getClients, getInsights, getSettings, getTransactions, importBackup, importSeedClients, importSeedTransactions, saveSettings, runAutoArchive } from '../lib/storage'
 import ExportSection from './ExportSection'
 
 type SectionId = 'backup' | 'sync' | 'archive' | 'data'
@@ -15,7 +15,8 @@ export default function SettingsPage() {
   const [clientCount, setClientCount] = useState(0)
   const [transactionCount, setTransactionCount] = useState(0)
   const [busy, setBusy] = useState(false)
-  const [syncing, setSyncing] = useState<'clients' | 'transactions' | null>(null)
+  const [syncing, setSyncing] = useState<'clients' | 'transactions' | 'file' | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
 
   const refresh = () => {
     getSettings().then(settings => setDelay(settings.archiveDelayMonths)).catch(() => {})
@@ -72,6 +73,23 @@ export default function SettingsPage() {
     }
   }
 
+  const importFile = async (file: File) => {
+    setSyncing('file')
+    try {
+      const data = JSON.parse(await file.text())
+      const result = await importBackup(data)
+      if (result.errors.length > 0) toast.error(result.errors[0])
+      else if (result.imported === 0) toast.success('Déjà à jour, rien à importer')
+      else toast.success(`${result.imported} élément${result.imported > 1 ? 's' : ''} importé${result.imported > 1 ? 's' : ''}`)
+      refresh()
+    } catch {
+      toast.error('Fichier illisible ou format non reconnu')
+    } finally {
+      setSyncing(null)
+      if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
   return (
     <div className="sync-page">
       <div className="sync-header">
@@ -110,12 +128,26 @@ export default function SettingsPage() {
           <span>Transactions en base</span>
           <strong>{transactionCount}</strong>
         </div>
-        <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.75rem' }}>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          aria-hidden={syncing !== 'file'}
+          onChange={event => {
+            const file = event.target.files?.[0]
+            if (file) importFile(file)
+          }}
+        />
+        <button type="button" className="btn" onClick={() => fileRef.current?.click()} disabled={syncing !== null} style={{ width: '100%', marginTop: '0.75rem' }}>
+          {syncing === 'file' ? 'Import…' : 'Importer un fichier…'}
+        </button>
+        <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem' }}>
           <button type="button" className="btn btn-secondary" onClick={() => syncSeed('clients')} disabled={syncing !== null} style={{ flex: 1 }}>
-            {syncing === 'clients' ? 'Import…' : 'Importer clients'}
+            {syncing === 'clients' ? 'Import…' : 'Clients démo'}
           </button>
           <button type="button" className="btn btn-secondary" onClick={() => syncSeed('transactions')} disabled={syncing !== null} style={{ flex: 1 }}>
-            {syncing === 'transactions' ? 'Import…' : 'Importer transactions'}
+            {syncing === 'transactions' ? 'Import…' : 'Transactions démo'}
           </button>
         </div>
       </Section>
