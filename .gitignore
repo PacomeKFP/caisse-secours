@@ -185,6 +185,10 @@ node-gyp-logs/
 .netlify
 .env.production
 
+# Journal de suivi : versionné volontairement pour solo
+memory/
+!mobile/caisse-secours-solo/memory/
+
 # Code climate
 .codeclimate.json
 
