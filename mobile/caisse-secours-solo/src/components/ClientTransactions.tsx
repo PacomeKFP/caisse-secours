@@ -3,6 +3,7 @@ import { ArrowDownLeft, ArrowLeft, ArrowUpDown, ArrowUpRight, Percent } from 'lu
 import { toast } from 'sonner'
 import type { Client, Transaction } from '../types'
 import { getTransactions, saveTransaction, calculateClientBalances, updateTransaction, deleteTransaction } from '../lib/storage'
+import { useScrollState } from '../hooks/useScroll'
 import AddTransactionModal from './AddTransactionModal'
 
 interface ClientTransactionsProps {
@@ -66,6 +67,7 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
   const [deletingTransactionId, setDeletingTransactionId] = useState<string | null>(null)
   const [expandedTransactionId, setExpandedTransactionId] = useState<string | null>(null)
+  const { descending } = useScrollState()
 
   const reload = useCallback(async () => {
     const [all, balances] = await Promise.all([
@@ -194,8 +196,12 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
         )}
       </div>
 
-      <button className="fab-cta" onClick={() => setShowAddModal(true)}>
-        + Nouvelle transaction
+      <button
+        className={`fab-cta${descending && !showAddModal && !editingTransaction ? ' mini' : ''}`}
+        onClick={() => setShowAddModal(true)}
+        aria-label="Nouvelle transaction"
+      >
+        {descending && !showAddModal && !editingTransaction ? '+' : '+ Nouvelle transaction'}
       </button>
 
       {showAddModal && (

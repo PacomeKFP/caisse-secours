@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Toaster } from 'sonner'
+import { ArrowUp } from 'lucide-react'
 import ClientsList from './components/ClientsList'
 import ClientTransactions from './components/ClientTransactions'
 import AddTransactionModal from './components/AddTransactionModal'
@@ -10,6 +11,7 @@ import SettingsPage from './components/SettingsPage'
 import type { Client, TabType } from './types'
 import { saveTransaction, initDB } from './lib/storage'
 import { initPersist } from './lib/persist'
+import { useScrollState } from './hooks/useScroll'
 import './App.css'
 
 export default function App() {
@@ -19,6 +21,11 @@ export default function App() {
   const [transactionClient, setTransactionClient] = useState<Client | null>(null)
   const [dbReady, setDbReady] = useState(false)
   const [bootLabel, setBootLabel] = useState('Initialisation de l\'application...')
+  const { y } = useScrollState()
+
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [activeTab, selectedClient])
 
   useEffect(() => {
     const boot = async () => {
@@ -89,6 +96,16 @@ export default function App() {
       )}
 
       {!selectedClient && <BottomNavigation activeTab={activeTab} onTabChange={setActiveTab} />}
+
+      <button
+        type="button"
+        className={`to-top${y > 600 ? ' visible' : ''}`}
+        onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        aria-label="Retour en haut"
+        tabIndex={y > 600 ? 0 : -1}
+      >
+        <ArrowUp size={20} aria-hidden />
+      </button>
     </div>
   )
 }

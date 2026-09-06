@@ -1,5 +1,6 @@
 import { Home, Users, Percent, Settings } from 'lucide-react'
 import type { TabType } from '../types'
+import { useScrollState } from '../hooks/useScroll'
 
 interface BottomNavigationProps {
   activeTab: TabType
@@ -7,6 +8,7 @@ interface BottomNavigationProps {
 }
 
 export default function BottomNavigation({ activeTab, onTabChange }: BottomNavigationProps) {
+  const { descending } = useScrollState()
   const tabs = [
     { id: 'dashboard' as TabType, label: 'Accueil', icon: Home },
     { id: 'clients' as TabType, label: 'Clients', icon: Users },
@@ -15,7 +17,7 @@ export default function BottomNavigation({ activeTab, onTabChange }: BottomNavig
   ]
 
   return (
-    <nav className="bottom-nav">
+    <nav className={`bottom-nav${descending ? ' hidden' : ''}`}>
       {tabs.map(tab => {
         const Icon = tab.icon
         const isActive = activeTab === tab.id
