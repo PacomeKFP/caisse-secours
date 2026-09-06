@@ -197,7 +197,7 @@ body {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  z-index: 1000;
+  z-index: 2000;
   padding: 0;
 }
 
@@ -256,15 +256,38 @@ body {
   box-shadow: 0 0 0 3px var(--primary-tint);
 }
 
+.form-group select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23667085' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 1rem center;
+  cursor: pointer;
+}
+
+button {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.app {
+  overscroll-behavior-y: contain;
+}
+
 .form-actions {
   display: flex;
   gap: 0.75rem;
-  margin-top: 1.5rem;
+  margin-top: 1.25rem;
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  padding: 0.75rem 0 calc(0.25rem + env(safe-area-inset-bottom, 0px));
 }
 
 .form-actions .btn {
   flex: 1;
-  min-height: 44px;
+  min-height: 52px;
 }
 
 .transaction-item {
