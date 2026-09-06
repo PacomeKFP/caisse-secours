@@ -212,7 +212,7 @@ export default function SettingsPage() {
         </div>
         <div className="setting-row">
           <span>Version</span>
-          <strong>2.0</strong>
+          <strong>{__APP_VERSION__}</strong>
         </div>
         <button
           type="button"

@@ -3,6 +3,8 @@ import path from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 
+const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8'))
+
 const SEED_DIR = path.resolve(__dirname, 'seed')
 const SEED_FILES: Record<string, string> = {
   'clients.json': 'clients_2025-08-19-1.json',
@@ -37,4 +39,7 @@ function seedStaticPlugin(): Plugin {
 
 export default defineConfig({
   plugins: [react(), seedStaticPlugin()],
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+  },
 })

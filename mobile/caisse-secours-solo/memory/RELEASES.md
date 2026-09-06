@@ -1,34 +1,30 @@
 # Releases — caisse-secours-solo
 
-## Convention
-- Tag annoté par release : `solo-vX.Y.Z` (ex. `solo-v2.0.0`).
-- Le tag pointe le commit dont sont issus les APK testés.
-- Message du tag (ASCII, court) : titre + 3 à 6 puces + chemins des APK.
-- Les APK ne sont jamais commitées (gitignorées). Les reconstruire donne le même contenu à commit égal.
+## Version
+Source unique : `package.json` → `version` (ex. `2.1.0`).
+- Android `versionName` = version, `versionCode` = majeur×10000 + mineur×100 + patch.
+- Version affichée dans Réglages → Données (injectée au build).
+- Pour releaser : bumper `package.json`, builder, tagger `solo-vX.Y.Z`.
 
-## Commandes
+## Build
 ```bash
-# 1. Web + sync + APKs
 cd mobile/caisse-secours-solo
-npm run build
-BUILD_FLAVOR=normal npx cap sync android   # (PowerShell: $env:BUILD_FLAVOR='normal')
-cd android
-.\gradlew.bat assembleNormalDebug assembleNormalRelease
+build-android.bat                 # normal debug
+build-android.bat normal release  # release signée
+```
+Le script enchaîne : web build (typecheck inclus) → `cap sync` → Gradle → copie en `releases/CaisseSecours-vX.Y.Z-{flavor}-{build}.apk` (ignoré git).
 
-# 2. Tagger (adapter le message)
-cd ..\..
-git tag -a solo-vX.Y.Z -m "solo-vX.Y.Z - titre" -m "- point 1 : ce qui change"
-
-# 3. Partager
+```bash
 git push --tags
 ```
 
 ## APKs par release
 | Fichier | Usage |
 |---|---|
-| `android/app/build/outputs/apk/normal/debug/app-normal-debug.apk` | Tests internes (`adb install -r`, warning Play Protect à accepter) |
-| `android/app/build/outputs/apk/normal/release/app-normal-release.apk` | Diffusion (signée keystore local, désinstaller la debug avant) |
+| `releases/CaisseSecours-vX.Y.Z-normal-debug.apk` | Tests internes (`adb install -r`, warning Play Protect à accepter) |
+| `releases/CaisseSecours-vX.Y.Z-normal-release.apk` | Diffusion (signée keystore local, désinstaller la debug avant) |
 
 ## Historique
 - `solo-v2.0.0` : V2 locale complète (seed manuel, archivage, réglages, export/import, barème officiel, release signée).
+- `solo-v2.0.1` : fix soldes liste après ajout + nouveau logo.
 - `solo-v2.0.1` : fix soldes liste après ajout + nouveau logo.
