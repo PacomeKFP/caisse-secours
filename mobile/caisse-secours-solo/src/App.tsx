@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import { Toaster } from 'sonner'
 import { ArrowUp } from 'lucide-react'
+import { Capacitor } from '@capacitor/core'
+import { App as CapApp } from '@capacitor/app'
 import ClientsList from './components/ClientsList'
 import ClientTransactions from './components/ClientTransactions'
 import AddTransactionModal from './components/AddTransactionModal'
@@ -12,6 +14,7 @@ import type { Client, TabType } from './types'
 import { saveTransaction, initDB } from './lib/storage'
 import { initPersist } from './lib/persist'
 import { useScrollState } from './hooks/useScroll'
+import { runBackHandlers } from './hooks/useBackHandler'
 import './App.css'
 
 export default function App() {
@@ -27,6 +30,30 @@ export default function App() {
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [activeTab, selectedClient])
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return
+    const listener = CapApp.addListener('backButton', () => {
+      if (runBackHandlers()) return
+      if (showTransactionModal) {
+        setShowTransactionModal(false)
+        setTransactionClient(null)
+        return
+      }
+      if (selectedClient) {
+        setSelectedClient(null)
+        return
+      }
+      if (activeTab !== 'dashboard') {
+        setActiveTab('dashboard')
+        return
+      }
+      CapApp.minimizeApp()
+    })
+    return () => {
+      listener.then(sub => sub.remove()).catch(() => {})
+    }
+  }, [showTransactionModal, selectedClient, activeTab])
 
   useEffect(() => {
     const boot = async () => {

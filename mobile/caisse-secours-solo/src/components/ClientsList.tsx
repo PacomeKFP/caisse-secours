@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import type { ClientWithBalance } from '../types'
 import { archiveClient, getClientsWithBalance, saveClient, unarchiveClient } from '../lib/storage'
 import { avatarHue, initials, relativeDate } from '../lib/domain'
+import { useBackHandler } from '../hooks/useBackHandler'
 import AddClientModal from './AddClientModal'
 
 interface ClientsListProps {
@@ -19,6 +20,8 @@ export default function ClientsList({ refreshTick, onSelectClient, onAddTransact
   const [searchTerm, setSearchTerm] = useState('')
   const [segment, setSegment] = useState<Segment>('active')
   const [showAddModal, setShowAddModal] = useState(false)
+
+  useBackHandler(showAddModal, () => setShowAddModal(false))
 
   const refresh = () => getClientsWithBalance().then(setClients).catch(error => console.error('Failed to load clients:', error))
 

@@ -6,6 +6,7 @@ import { monthLabel, validateCommissionConfig, isDefaultCommissionConfig } from 
 import { createDefaultCommissionConfig } from '../lib/storage-constants'
 import type { Commission, CommissionConfig } from '../types'
 import type { MonthStatus } from '../lib/storage-contract'
+import { useBackHandler } from '../hooks/useBackHandler'
 import CommissionPreviewModal from './CommissionPreviewModal'
 
 export default function CommissionPage() {
@@ -20,6 +21,8 @@ export default function CommissionPage() {
   const [editingIndex, setEditingIndex] = useState<number | null>(null)
   const [validationError, setValidationError] = useState<string>('')
   const [selectedCommissionMonth, setSelectedCommissionMonth] = useState<string | null>(null)
+
+  useBackHandler(selectedCommissionMonth !== null, () => setSelectedCommissionMonth(null))
 
   const loadCommissions = () => {
     getCommissions().then(setCommissions).catch(error => console.error('Failed to load commissions:', error))

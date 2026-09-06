@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { toast } from 'sonner'
 import { getMonthStatus, previewCommissions, collectCommissions } from '../lib/storage'
 import { monthLabel } from '../lib/domain'
+import { useBackHandler } from '../hooks/useBackHandler'
 import type { CommissionPreview } from '../types'
 import type { MonthStatus } from '../lib/storage-contract'
 
@@ -21,6 +22,11 @@ export default function CommissionPreviewModal({ initialMonth, onClose, onCollec
   const [error, setError] = useState('')
   const [loadingMonths, setLoadingMonths] = useState(true)
   const [collecting, setCollecting] = useState(false)
+
+  useBackHandler(true, () => {
+    if (step === 'preview') setStep('select')
+    else onClose()
+  })
 
   useEffect(() => {
     getMonthStatus()

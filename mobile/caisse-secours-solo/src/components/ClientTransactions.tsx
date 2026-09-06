@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import type { Client, Transaction } from '../types'
 import { getTransactions, saveTransaction, calculateClientBalances, updateTransaction, deleteTransaction } from '../lib/storage'
 import { useScrollState } from '../hooks/useScroll'
+import { useBackHandler } from '../hooks/useBackHandler'
 import AddTransactionModal from './AddTransactionModal'
 
 interface ClientTransactionsProps {
@@ -68,6 +69,16 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
   const [deletingTransactionId, setDeletingTransactionId] = useState<string | null>(null)
   const [expandedTransactionId, setExpandedTransactionId] = useState<string | null>(null)
   const { descending } = useScrollState()
+
+  useBackHandler(
+    showAddModal || editingTransaction !== null || deletingTransactionId !== null || expandedTransactionId !== null,
+    () => {
+      if (deletingTransactionId) setDeletingTransactionId(null)
+      else if (editingTransaction) setEditingTransaction(null)
+      else if (showAddModal) setShowAddModal(false)
+      else setExpandedTransactionId(null)
+    },
+  )
 
   const reload = useCallback(async () => {
     const [all, balances] = await Promise.all([
