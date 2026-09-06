@@ -224,7 +224,7 @@ export default function SettingsPage() {
         </button>
         {confirmingWipe && (
           <p className="helper" style={{ marginTop: '0.6rem', marginBottom: 0 }}>
-            Supprime clients, transactions, commissions et réglages de cet appareil, puis recharge les données de référence.
+            Supprime clients, transactions, commissions et réglages de cet appareil. Ensuite, importez votre fichier de référence.
           </p>
         )}
       </Section>

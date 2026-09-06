@@ -9,7 +9,7 @@ import Dashboard from './components/Dashboard'
 import CommissionPage from './components/CommissionPage'
 import SettingsPage from './components/SettingsPage'
 import type { Client, TabType } from './types'
-import { getClients, getTransactions, importSeedClients, importSeedTransactions, saveTransaction, initDB } from './lib/storage'
+import { saveTransaction, initDB } from './lib/storage'
 import { initPersist } from './lib/persist'
 import { useScrollState } from './hooks/useScroll'
 import './App.css'
@@ -33,16 +33,6 @@ export default function App() {
         await initPersist()
         setBootLabel('Préparation de la base locale...')
         await initDB()
-        const [clients, transactions] = await Promise.all([getClients(), getTransactions()])
-        if (clients.length === 0 && transactions.length === 0) {
-          setBootLabel('Chargement des données de référence...')
-          try {
-            await importSeedClients()
-            await importSeedTransactions()
-          } catch (seedError) {
-            console.error('Seed failed:', seedError)
-          }
-        }
       } catch (error) {
         console.error('Boot failed:', error)
       } finally {
