@@ -134,3 +134,21 @@ export function avatarHue(nom: string): number {
   for (let index = 0; index < nom.length; index += 1) hash = (hash * 31 + nom.charCodeAt(index)) % 360
   return hash
 }
+
+const MONTH_NAMES = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre']
+
+export function monthLabel(moisAnnee: string): string {
+  const [year, month] = moisAnnee.split('-')
+  const index = parseInt(month, 10) - 1
+  return `${MONTH_NAMES[index] ?? month} ${year}`
+}
+
+export function nextMonth(moisAnnee: string): string {
+  const [year, month] = moisAnnee.split('-').map(Number)
+  const date = new Date(year, month, 1)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+}
+
+export function currentMonth(): string {
+  return new Date().toISOString().substring(0, 7)
+}

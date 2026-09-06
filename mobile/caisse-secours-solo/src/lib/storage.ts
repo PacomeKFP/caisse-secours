@@ -24,6 +24,7 @@ export {
   calculateCommission,
   previewCommissions,
   collectCommissions,
+  getMonthStatus,
   getCommissions,
   getTodayStats,
   getTotalClientsBalance,

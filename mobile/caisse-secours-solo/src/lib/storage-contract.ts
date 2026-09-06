@@ -47,6 +47,12 @@ export interface DayPoint {
   total: number
 }
 
+export interface MonthStatus {
+  moisAnnee: string
+  label: string
+  collected: boolean
+}
+
 export interface Insights {
   totalNet: number
   totalBrut: number
@@ -85,6 +91,7 @@ export interface StorageProvider {
   saveCommissionConfig(config: CommissionConfig[]): Promise<void>
   previewCommissions(moisAnnee: string): Promise<{ previews: CommissionPreview[]; alreadyCollected: boolean }>
   collectCommissions(moisAnnee: string): Promise<{ collected: number; total: number }>
+  monthStatus(): Promise<MonthStatus[]>
   commissions(clientId?: string, moisAnnee?: string): Promise<Commission[]>
   todayStats(): Promise<TodayStats>
   insights(): Promise<Insights>

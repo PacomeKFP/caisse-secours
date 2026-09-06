@@ -1,5 +1,6 @@
 import { CapacitorSQLite, SQLiteDBConnection } from '@capacitor-community/sqlite'
 import type { Client, Transaction, CommissionConfig, Commission, ClientWithBalance, CommissionPreview } from '../types'
+import { monthLabel, nextMonth } from './domain'
 
 let db: SQLiteDBConnection | null = null
 let dbReadyResolve: (() => void) | null = null
@@ -496,6 +497,26 @@ export async function isMonthCommissionsCollected(moisAnnee: string): Promise<bo
   if (!db) return false
   const existing = await db.query('SELECT COUNT(*) as count FROM commissions WHERE mois_annee = ?', [moisAnnee])
   return Number(existing.values?.[0]?.count ?? 0) > 0
+}
+
+export async function getMonthStatus(): Promise<Array<{ moisAnnee: string; label: string; collected: boolean }>> {
+  const db = getDB()
+  if (!db) return []
+  const collected = new Set<string>()
+  const done = await db.query('SELECT DISTINCT mois_annee as month FROM commissions')
+  for (const row of done.values || []) collected.add(String(row.month ?? row[0]))
+  const legacy = await db.query("SELECT DISTINCT substr(created_at, 1, 7) as month FROM transactions WHERE source_destination = 'COMMISSION_SYSTEM'")
+  for (const row of legacy.values || []) collected.add(String(row.month ?? row[0]))
+  const oldest = await db.query("SELECT substr(MIN(created_at), 1, 7) as month FROM transactions WHERE source_destination != 'COMMISSION_SYSTEM'")
+  const start = String(oldest.values?.[0]?.month ?? oldest.values?.[0]?.[0] ?? '') || new Date().toISOString().substring(0, 7)
+  const end = new Date().toISOString().substring(0, 7)
+  const result = []
+  let cursor = start
+  while (cursor <= end) {
+    result.push({ moisAnnee: cursor, label: monthLabel(cursor), collected: collected.has(cursor) })
+    cursor = nextMonth(cursor)
+  }
+  return result.reverse()
 }
 
 export async function updateTransaction(id: string, patch: Partial<Omit<Transaction, 'id' | 'createdAt'>>): Promise<Transaction | null> {

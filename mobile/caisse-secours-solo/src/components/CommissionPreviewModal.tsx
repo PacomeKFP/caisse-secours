@@ -1,6 +1,8 @@
-import { useState } from 'react'
-import { previewCommissions, collectCommissions } from '../lib/storage'
+import { useState, useEffect } from 'react'
+import { getMonthStatus, previewCommissions, collectCommissions } from '../lib/storage'
+import { monthLabel } from '../lib/domain'
 import type { CommissionPreview } from '../types'
+import type { MonthStatus } from '../lib/storage-contract'
 
 interface Props {
   onClose: () => void
@@ -11,10 +13,24 @@ type Step = 'select' | 'preview' | 'loading'
 
 export default function CommissionPreviewModal({ onClose, onCollected }: Props) {
   const [step, setStep] = useState<Step>('select')
-  const [moisAnnee, setMoisAnnee] = useState(getCurrentMoisAnnee())
+  const [months, setMonths] = useState<MonthStatus[]>([])
+  const [moisAnnee, setMoisAnnee] = useState('')
   const [previews, setPreviews] = useState<CommissionPreview[]>([])
   const [error, setError] = useState('')
   const [collecting, setCollecting] = useState(false)
+
+  useEffect(() => {
+    getMonthStatus()
+      .then(status => {
+        setMonths(status)
+        const firstPending = status.find(month => !month.collected)
+        if (firstPending) setMoisAnnee(firstPending.moisAnnee)
+      })
+      .catch(() => setError('Historique des collectes illisible'))
+  }, [])
+
+  const pending = months.filter(month => !month.collected)
+  const collected = months.filter(month => month.collected)
 
   const handlePreview = async () => {
     setStep('loading')
@@ -50,22 +66,30 @@ export default function CommissionPreviewModal({ onClose, onCollected }: Props) 
   return (
     <div className="modal-overlay">
       <div className="modal">
+        <div className="modal-handle" />
         <h2>Collecte des commissions</h2>
 
         {step === 'select' && (
           <>
             <div className="form-group">
-              <label>Mois de collecte</label>
-              <select value={moisAnnee} onChange={e => setMoisAnnee(e.target.value)}>
-                {getLast7Months().map(m => (
-                  <option key={m.value} value={m.value}>{m.label}</option>
-                ))}
-              </select>
+              <label>Mois à collecter</label>
+              {pending.length === 0 ? (
+                <p>Tout est à jour, aucune collecte en attente.</p>
+              ) : (
+                <select value={moisAnnee} onChange={e => setMoisAnnee(e.target.value)}>
+                  {pending.map(month => (
+                    <option key={month.moisAnnee} value={month.moisAnnee}>{month.label}</option>
+                  ))}
+                </select>
+              )}
             </div>
+            {collected.length > 0 && (
+              <p className="hint-text">Déjà collectés : {collected.map(month => month.label).join(', ')}</p>
+            )}
             {error && <p className="error-text">{error}</p>}
             <div className="form-actions">
               <button className="btn btn-secondary" onClick={onClose}>Annuler</button>
-              <button className="btn" onClick={handlePreview}>Calculer</button>
+              {pending.length > 0 && <button className="btn" onClick={handlePreview}>Calculer</button>}
             </div>
           </>
         )}
@@ -74,7 +98,7 @@ export default function CommissionPreviewModal({ onClose, onCollected }: Props) 
 
         {step === 'preview' && (
           <>
-            <p className="preview-subtitle">Aperçu — {formatMoisAnnee(moisAnnee)}</p>
+            <p className="preview-subtitle">Aperçu — {monthLabel(moisAnnee)}</p>
             {previews.length === 0 ? (
               <p>Aucun client éligible (solde insuffisant).</p>
             ) : (
@@ -115,29 +139,4 @@ export default function CommissionPreviewModal({ onClose, onCollected }: Props) 
       </div>
     </div>
   )
-}
-
-function getCurrentMoisAnnee(): string {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-}
-
-function getLast7Months(): { value: string; label: string }[] {
-  const months = ['Janvier','Février','Mars','Avril','Mai','Juin',
-                  'Juillet','Août','Septembre','Octobre','Novembre','Décembre']
-  const result = []
-  const now = new Date()
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
-    const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-    result.push({ value, label: `${months[d.getMonth()]} ${d.getFullYear()}` })
-  }
-  return result
-}
-
-function formatMoisAnnee(moisAnnee: string): string {
-  const [year, month] = moisAnnee.split('-')
-  const months = ['Janvier','Février','Mars','Avril','Mai','Juin',
-                  'Juillet','Août','Septembre','Octobre','Novembre','Décembre']
-  return `${months[parseInt(month) - 1]} ${year}`
 }

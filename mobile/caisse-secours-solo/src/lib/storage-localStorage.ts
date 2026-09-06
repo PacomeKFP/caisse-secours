@@ -1,7 +1,7 @@
 import type { AppSettings, Client, Commission, CommissionConfig, Transaction } from '../types'
 import { persistGet, persistSet } from './persist'
 import { APP_EXPORT_VERSION, COMMISSION_SYSTEM, STORAGE_KEYS, createDefaultCommissionConfig, generateId as newId, defaultSettings } from './storage-constants'
-import { balancesFromTransactions, commissionForSolde, inExportRange, isStale, lastActivityOf, nextMatricule, validateCommissionConfig } from './domain'
+import { balancesFromTransactions, commissionForSolde, currentMonth, inExportRange, isStale, lastActivityOf, monthLabel, nextMatricule, nextMonth, validateCommissionConfig } from './domain'
 import type { ExportFilter, FullExport, StorageProvider, TransactionFilter } from './storage-contract'
 
 async function loadClients(): Promise<Client[]> {
@@ -271,6 +271,29 @@ export const provider: StorageProvider = {
     return { collected: previews.length, total }
   },
 
+  async monthStatus() {
+    const [transactions, commissions] = await Promise.all([loadTransactions(), loadCommissions()])
+    const collected = new Set(commissions.map(commission => commission.moisAnnee))
+    let oldest: string | null = null
+    for (const transaction of transactions) {
+      if (transaction.sourceDestination === COMMISSION_SYSTEM) {
+        collected.add(transaction.createdAt.substring(0, 7))
+        continue
+      }
+      const month = transaction.createdAt.substring(0, 7)
+      if (!oldest || month < oldest) oldest = month
+    }
+    const start = oldest ?? currentMonth()
+    const end = currentMonth()
+    const months = []
+    let cursor = start
+    while (cursor <= end) {
+      months.push({ moisAnnee: cursor, label: monthLabel(cursor), collected: collected.has(cursor) })
+      cursor = nextMonth(cursor)
+    }
+    return months.reverse()
+  },
+
   async commissions(clientId?, moisAnnee?) {
     const commissions = await loadCommissions()
     return commissions.filter((commission) => {
@@ -451,6 +474,7 @@ export const saveCommissionConfig = (config: CommissionConfig[]) => provider.sav
 export const calculateCommission = (soldeBrut: number, config: CommissionConfig[]) => commissionForSolde(soldeBrut, config)
 export const previewCommissions = (moisAnnee: string) => provider.previewCommissions(moisAnnee)
 export const collectCommissions = (moisAnnee: string) => provider.collectCommissions(moisAnnee)
+export const getMonthStatus = () => provider.monthStatus()
 export const getCommissions = (clientId?: string, moisAnnee?: string) => provider.commissions(clientId, moisAnnee)
 export const getTodayStats = async () => {
   const stats = await provider.todayStats()
