@@ -1,10 +1,8 @@
-import { useState, useEffect, useCallback } from 'react'
 import { ArrowLeft, ArrowUpDown } from 'lucide-react'
-import { toast } from 'sonner'
-import type { Client, Transaction } from '../types'
-import { getTransactions, saveTransaction, calculateClientBalances, updateTransaction, deleteTransaction } from '../lib/storage'
+import type { Client } from '../types'
 import { useScrollState } from '../hooks/useScroll'
 import { useBackHandler } from '../hooks/useBackHandler'
+import { useClientTransactions, type TransactionFilter } from '../hooks/useClientTransactions'
 import AddTransactionModal from './AddTransactionModal'
 import TransactionRow from './TransactionRow'
 
@@ -13,32 +11,7 @@ interface ClientTransactionsProps {
   onBack: () => void
 }
 
-type FilterType = 'all' | 'depot' | 'retrait' | 'commission'
-type SortType = 'date-desc' | 'date-asc' | 'montant-desc' | 'montant-asc'
-
-type TransactionInput = {
-  type: 'depot' | 'retrait'
-  montant: number
-  description?: string
-  sourceDestination: string
-}
-
-function applyFilter(all: Transaction[], filter: FilterType): Transaction[] {
-  if (filter === 'all') return all
-  if (filter === 'commission') return all.filter(transaction => transaction.sourceDestination === 'COMMISSION_SYSTEM')
-  if (filter === 'depot') return all.filter(transaction => transaction.type === 'depot')
-  return all.filter(transaction => transaction.type === 'retrait' && transaction.sourceDestination !== 'COMMISSION_SYSTEM')
-}
-
-function applySort(list: Transaction[], sort: SortType): Transaction[] {
-  const sorted = [...list]
-  if (sort === 'date-asc') return sorted.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-  if (sort === 'montant-desc') return sorted.sort((a, b) => b.montant - a.montant)
-  if (sort === 'montant-asc') return sorted.sort((a, b) => a.montant - b.montant)
-  return sorted.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-}
-
-const filters: Array<{ id: FilterType; label: string }> = [
+const filters: Array<{ id: TransactionFilter; label: string }> = [
   { id: 'all', label: 'Tout' },
   { id: 'depot', label: 'Dépôts' },
   { id: 'retrait', label: 'Retraits' },
@@ -46,15 +19,26 @@ const filters: Array<{ id: FilterType; label: string }> = [
 ]
 
 export default function ClientTransactions({ client, onBack }: ClientTransactionsProps) {
-  const [transactions, setTransactions] = useState<Transaction[]>([])
-  const [filter, setFilter] = useState<FilterType>('all')
-  const [sort, setSort] = useState<SortType>('date-desc')
-  const [showAddModal, setShowAddModal] = useState(false)
-  const [soldeBrut, setSoldeBrut] = useState(0)
-  const [soldeNet, setSoldeNet] = useState(0)
-  const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
-  const [deletingTransactionId, setDeletingTransactionId] = useState<string | null>(null)
-  const [expandedTransactionId, setExpandedTransactionId] = useState<string | null>(null)
+  const {
+    transactions,
+    filter,
+    setFilter,
+    sort,
+    setSort,
+    showAddModal,
+    setShowAddModal,
+    soldeBrut,
+    soldeNet,
+    editingTransaction,
+    setEditingTransaction,
+    deletingTransactionId,
+    setDeletingTransactionId,
+    expandedTransactionId,
+    setExpandedTransactionId,
+    handleAddTransaction,
+    handleSaveEditedTransaction,
+    handleDeleteTransaction,
+  } = useClientTransactions(client.id)
   const { descending } = useScrollState()
 
   useBackHandler(
@@ -66,55 +50,6 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
       else setExpandedTransactionId(null)
     },
   )
-
-  const reload = useCallback(async () => {
-    const [all, balances] = await Promise.all([
-      getTransactions(client.id),
-      calculateClientBalances(client.id),
-    ])
-    setTransactions(applySort(applyFilter(all, filter), sort))
-    setSoldeBrut(balances.soldeBrut)
-    setSoldeNet(balances.soldeNet)
-  }, [client.id, filter, sort])
-
-  useEffect(() => {
-    reload().catch(error => console.error('Failed to load transactions:', error))
-  }, [reload])
-
-  const handleAddTransaction = async (input: TransactionInput) => {
-    try {
-      await saveTransaction({ ...input, clientId: client.id })
-      setShowAddModal(false)
-      await reload()
-      toast.success('Transaction enregistrée')
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Erreur lors de l'ajout")
-    }
-  }
-
-  const handleSaveEditedTransaction = async (input: TransactionInput) => {
-    if (!editingTransaction) return
-    try {
-      await updateTransaction(editingTransaction.id, input)
-      setEditingTransaction(null)
-      await reload()
-      toast.success('Transaction modifiée')
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Modification impossible')
-    }
-  }
-
-  const handleDeleteTransaction = async (transactionId: string) => {
-    try {
-      await deleteTransaction(transactionId)
-      setDeletingTransactionId(null)
-      await reload()
-      toast.success('Transaction supprimée')
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Suppression impossible')
-      setDeletingTransactionId(null)
-    }
-  }
 
   return (
     <div className="detail-page">
