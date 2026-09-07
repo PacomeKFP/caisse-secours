@@ -57,6 +57,15 @@ export function validateCommissionConfig(config: CommissionConfig[]): string | n
   return null
 }
 
+export function trancheUnsaved(saved: CommissionConfig | undefined, current: CommissionConfig): boolean {
+  if (!saved) return true
+  return (
+    current.montantMin !== saved.montantMin ||
+    current.montantMax !== saved.montantMax ||
+    current.montant !== saved.montant
+  )
+}
+
 export function nextMatricule(clients: Pick<Client, 'matricule'>[]): string {
   let prefix = 'SN'
   let max = 0

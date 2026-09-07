@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { toast } from 'sonner'
 import { getClients, getCommissions, getCommissionConfig, getMonthStatus, saveCommissionConfig, generateId } from '../lib/storage'
-import { validateCommissionConfig } from '../lib/domain'
+import { validateCommissionConfig, trancheUnsaved } from '../lib/domain'
 import { createDefaultCommissionConfig } from '../lib/storage-constants'
 import type { Commission, CommissionConfig } from '../types'
 import type { MonthStatus } from '../lib/storage-contract'
@@ -36,15 +36,8 @@ export function useCommissionAdmin() {
 
   useEffect(reloadAll, [])
 
-  const isTrancheUnsaved = (tranche: CommissionConfig): boolean => {
-    const saved = savedConfig.find(item => item.id === tranche.id)
-    if (!saved) return true
-    return (
-      tranche.montantMin !== saved.montantMin ||
-      tranche.montantMax !== saved.montantMax ||
-      tranche.montant !== saved.montant
-    )
-  }
+  const isTrancheUnsaved = (tranche: CommissionConfig): boolean =>
+    trancheUnsaved(savedConfig.find(item => item.id === tranche.id), tranche)
 
   const handleAddTranche = () => {
     setConfirmingReset(false)
