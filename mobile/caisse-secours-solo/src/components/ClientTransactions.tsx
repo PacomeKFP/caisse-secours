@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback } from 'react'
-import { ArrowDownLeft, ArrowLeft, ArrowUpDown, ArrowUpRight, Percent } from 'lucide-react'
+import { ArrowLeft, ArrowUpDown } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Client, Transaction } from '../types'
 import { getTransactions, saveTransaction, calculateClientBalances, updateTransaction, deleteTransaction } from '../lib/storage'
 import { useScrollState } from '../hooks/useScroll'
 import { useBackHandler } from '../hooks/useBackHandler'
 import AddTransactionModal from './AddTransactionModal'
+import TransactionRow from './TransactionRow'
 
 interface ClientTransactionsProps {
   client: Client
@@ -35,20 +36,6 @@ function applySort(list: Transaction[], sort: SortType): Transaction[] {
   if (sort === 'montant-desc') return sorted.sort((a, b) => b.montant - a.montant)
   if (sort === 'montant-asc') return sorted.sort((a, b) => a.montant - b.montant)
   return sorted.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-}
-
-function formatSigned(amount: number, type: 'depot' | 'retrait'): string {
-  const formatted = amount.toLocaleString('fr-FR')
-  return type === 'depot' ? `+${formatted}` : `−${formatted}`
-}
-
-function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleDateString('fr-FR', {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
 }
 
 const filters: Array<{ id: FilterType; label: string }> = [
@@ -232,60 +219,5 @@ export default function ClientTransactions({ client, onBack }: ClientTransaction
         />
       )}
     </div>
-  )
-}
-
-interface RowProps {
-  transaction: Transaction
-  expanded: boolean
-  confirming: boolean
-  onToggle: () => void
-  onEdit: () => void
-  onAskDelete: () => void
-  onCancelDelete: () => void
-  onConfirmDelete: () => void
-}
-
-function TransactionRow({ transaction, expanded, confirming, onToggle, onEdit, onAskDelete, onCancelDelete, onConfirmDelete }: RowProps) {
-  const isCommission = transaction.sourceDestination === 'COMMISSION_SYSTEM'
-  const locked = Boolean(transaction.commissionId)
-  const kind = isCommission ? 'commission' : transaction.type
-  const Icon = isCommission ? Percent : transaction.type === 'depot' ? ArrowDownLeft : ArrowUpRight
-  return (
-    <article className="group-row" onClick={confirming ? undefined : onToggle}>
-      <div className="row-main">
-        <span className={`soft-check ${kind}`} aria-hidden>
-          <Icon size={19} />
-        </span>
-        <div className="row-text">
-          <p className={`row-amount ${kind}`}>{formatSigned(transaction.montant, transaction.type)} <small>FCFA</small></p>
-          <p className="row-sub">
-            {formatDateTime(transaction.createdAt)}
-            {!isCommission && <> · {transaction.sourceDestination}</>}
-            {isCommission && <> · Commission</>}
-            {locked && !isCommission && <> · Verrouillée</>}
-          </p>
-        </div>
-      </div>
-      {expanded && (
-        <div className="row-details" onClick={event => event.stopPropagation()}>
-          {transaction.description && <p className="tx-desc">{transaction.description}</p>}
-          {locked ? (
-            <p className="row-sub">Mois collecté — lecture seule.</p>
-          ) : confirming ? (
-            <div className="row-actions" style={{ borderTop: 'none', marginTop: '0.5rem', paddingTop: 0 }}>
-              <span className="row-sub" style={{ alignSelf: 'center' }}>Supprimer ?</span>
-              <button type="button" className="text-btn danger" onClick={onConfirmDelete}>Confirmer</button>
-              <button type="button" className="text-btn plain" onClick={onCancelDelete}>Annuler</button>
-            </div>
-          ) : (
-            <div className="row-actions" style={{ borderTop: 'none', marginTop: '0.5rem', paddingTop: 0 }}>
-              <button type="button" className="text-btn" onClick={onEdit}>Modifier</button>
-              <button type="button" className="text-btn danger" onClick={onAskDelete}>Supprimer</button>
-            </div>
-          )}
-        </div>
-      )}
-    </article>
   )
 }

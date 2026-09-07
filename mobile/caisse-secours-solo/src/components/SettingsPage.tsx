@@ -1,8 +1,9 @@
-import { useState, useEffect, useRef, type ReactNode } from 'react'
-import { Archive, ChevronDown, Database, RefreshCw, Save } from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
+import { Archive, Database, RefreshCw, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { getClients, getInsights, getSettings, getTransactions, clearAllData, importBackup, importSeedClients, importSeedTransactions, saveSettings, runAutoArchive } from '../lib/storage'
 import ExportSection from './ExportSection'
+import SettingSection from './SettingSection'
 
 type SectionId = 'backup' | 'sync' | 'archive' | 'data'
 
@@ -43,6 +44,7 @@ export default function SettingsPage() {
       await saveSettings({ archiveDelayMonths: clamped })
     } catch {
       toast.error('Réglage non enregistré')
+      getSettings().then(settings => setDelay(settings.archiveDelayMonths)).catch(() => {})
     }
   }
 
@@ -110,28 +112,26 @@ export default function SettingsPage() {
         <p>Sauvegarde, synchronisation, archivage</p>
       </div>
 
-      <Section
-        id="backup"
+      <SettingSection
         tint="#e3f2ec"
         color="#0a5c48"
         icon={<Save size={18} aria-hidden />}
         title="Sauvegarde"
         hint="Clients, transactions, commissions et barème dans un seul fichier daté."
-        open={open}
-        onToggle={toggle}
+        expanded={open === 'backup'}
+        onToggle={() => toggle('backup')}
       >
         <ExportSection />
-      </Section>
+      </SettingSection>
 
-      <Section
-        id="sync"
+      <SettingSection
         tint="#e8effd"
         color="#175cd3"
         icon={<RefreshCw size={18} aria-hidden />}
         title="Synchronisation"
         hint="Recharge les données de référence. Ce qui existe déjà est ignoré, sans doublon."
-        open={open}
-        onToggle={toggle}
+        expanded={open === 'sync'}
+        onToggle={() => toggle('sync')}
       >
         <div className="setting-row">
           <span>Clients en base</span>
@@ -152,28 +152,27 @@ export default function SettingsPage() {
             if (file) importFile(file)
           }}
         />
-        <button type="button" className="btn" onClick={() => fileRef.current?.click()} disabled={syncing !== null} style={{ width: '100%', marginTop: '0.75rem' }}>
+        <button type="button" className="btn btn-block btn-spaced" onClick={() => fileRef.current?.click()} disabled={syncing !== null}>
           {syncing === 'file' ? 'Import…' : 'Importer un fichier…'}
         </button>
-        <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem' }}>
-          <button type="button" className="btn btn-secondary" onClick={() => syncSeed('clients')} disabled={syncing !== null} style={{ flex: 1 }}>
+        <div className="btn-row">
+          <button type="button" className="btn btn-secondary" onClick={() => syncSeed('clients')} disabled={syncing !== null}>
             {syncing === 'clients' ? 'Import…' : 'Clients démo'}
           </button>
-          <button type="button" className="btn btn-secondary" onClick={() => syncSeed('transactions')} disabled={syncing !== null} style={{ flex: 1 }}>
+          <button type="button" className="btn btn-secondary" onClick={() => syncSeed('transactions')} disabled={syncing !== null}>
             {syncing === 'transactions' ? 'Import…' : 'Transactions démo'}
           </button>
         </div>
-      </Section>
+      </SettingSection>
 
-      <Section
-        id="archive"
+      <SettingSection
         tint="#faf3e3"
         color="#93370d"
         icon={<Archive size={18} aria-hidden />}
         title="Archivage"
         hint="Les clients sans activité depuis le délai sont rangés. Une nouvelle opération les réactive."
-        open={open}
-        onToggle={toggle}
+        expanded={open === 'archive'}
+        onToggle={() => toggle('archive')}
       >
         <div className="setting-row">
           <span>Délai d'inactivité</span>
@@ -187,20 +186,19 @@ export default function SettingsPage() {
           <span>Clients archivés</span>
           <strong>{archived}</strong>
         </div>
-        <button type="button" className="btn btn-secondary" onClick={archiveNow} disabled={busy} style={{ width: '100%', marginTop: '0.75rem' }}>
+        <button type="button" className="btn btn-secondary btn-block btn-spaced" onClick={archiveNow} disabled={busy}>
           {busy ? 'Archivage…' : 'Archiver maintenant'}
         </button>
-      </Section>
+      </SettingSection>
 
-      <Section
-        id="data"
+      <SettingSection
         tint="#f2f4f7"
         color="#344054"
         icon={<Database size={18} aria-hidden />}
         title="Données"
         hint="Activité récente sur cet appareil."
-        open={open}
-        onToggle={toggle}
+        expanded={open === 'data'}
+        onToggle={() => toggle('data')}
       >
         <div className="setting-row">
           <span>Clients actifs (30 j)</span>
@@ -216,56 +214,17 @@ export default function SettingsPage() {
         </div>
         <button
           type="button"
-          className={confirmingWipe ? 'btn-danger' : 'btn btn-secondary'}
+          className={confirmingWipe ? 'btn-danger btn-block btn-spaced' : 'btn btn-secondary btn-block btn-spaced'}
           onClick={wipeAll}
-          style={{ width: '100%', marginTop: '0.75rem' }}
         >
           {confirmingWipe ? 'Confirmer : tout effacer' : 'Tout effacer…'}
         </button>
         {confirmingWipe && (
-          <p className="helper" style={{ marginTop: '0.6rem', marginBottom: 0 }}>
+          <p className="helper helper-tight">
             Supprime clients, transactions, commissions et réglages de cet appareil. Ensuite, importez votre fichier de référence.
           </p>
         )}
-      </Section>
-    </div>
-  )
-}
-
-interface SectionProps {
-  id: SectionId
-  tint: string
-  color: string
-  icon: ReactNode
-  title: string
-  hint: string
-  open: SectionId | null
-  onToggle: (id: SectionId) => void
-  children: ReactNode
-}
-
-function Section({ id, tint, color, icon, title, hint, open, onToggle, children }: SectionProps) {
-  const expanded = open === id
-  return (
-    <div className="card accordion" style={{ cursor: 'default' }}>
-      <button
-        type="button"
-        className="accordion-head"
-        aria-expanded={expanded}
-        onClick={() => onToggle(id)}
-      >
-        <span className="accordion-title">
-          <span className="soft-check" style={{ background: tint, color }} aria-hidden>{icon}</span>
-          {title}
-        </span>
-        <ChevronDown size={20} aria-hidden className={`accordion-chevron${expanded ? ' open' : ''}`} />
-      </button>
-      {expanded && (
-        <div className="accordion-body">
-          <p className="helper">{hint}</p>
-          {children}
-        </div>
-      )}
+      </SettingSection>
     </div>
   )
 }

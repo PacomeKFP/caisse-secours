@@ -1,11 +1,10 @@
 import { useState, useEffect } from 'react'
-import { Archive, ArchiveRestore, ChevronRight, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import type { ClientWithBalance } from '../types'
 import { archiveClient, getClientsWithBalance, saveClient, unarchiveClient } from '../lib/storage'
-import { avatarHue, initials, relativeDate } from '../lib/domain'
 import { useBackHandler } from '../hooks/useBackHandler'
 import AddClientModal from './AddClientModal'
+import ClientRow from './ClientRow'
 
 interface ClientsListProps {
   refreshTick: number
@@ -23,7 +22,12 @@ export default function ClientsList({ refreshTick, onSelectClient, onAddTransact
 
   useBackHandler(showAddModal, () => setShowAddModal(false))
 
-  const refresh = () => getClientsWithBalance().then(setClients).catch(error => console.error('Failed to load clients:', error))
+  const refresh = () => getClientsWithBalance()
+    .then(setClients)
+    .catch(error => {
+      console.error('Failed to load clients:', error)
+      toast.error('Chargement des clients impossible')
+    })
 
   useEffect(() => {
     refresh()
@@ -117,53 +121,5 @@ export default function ClientsList({ refreshTick, onSelectClient, onAddTransact
         />
       )}
     </div>
-  )
-}
-
-interface ClientRowProps {
-  client: ClientWithBalance
-  onSelect: () => void
-  onAddTransaction: () => void
-  onArchive: () => void
-}
-
-function ClientRow({ client, onSelect, onAddTransaction, onArchive }: ClientRowProps) {
-  const hue = avatarHue(client.nom)
-  return (
-    <article className={`group-row${client.archived ? ' dimmed' : ''}`} onClick={onSelect}>
-      <div className="row-main">
-        <span className="avatar" style={{ background: `hsl(${hue} 45% 92%)`, color: `hsl(${hue} 55% 28%)` }} aria-hidden>
-          {initials(client.nom)}
-        </span>
-        <div className="row-text">
-          <p className="row-title">{client.nom}</p>
-          <p className="row-sub">
-            <span className="mono">{client.matricule}</span> · {client.telephone} · {relativeDate(client.lastActivityAt)}
-          </p>
-        </div>
-        <div className="row-trailing">
-          <span className={`row-amount${client.soldeNet < 0 ? ' down' : ' up'}`}>
-            {client.soldeNet.toLocaleString('fr-FR')} <small>FCFA</small>
-          </span>
-          <ChevronRight size={18} className="row-chevron" aria-hidden />
-        </div>
-      </div>
-      <div className="row-actions" onClick={event => event.stopPropagation()}>
-        {!client.archived && (
-          <button type="button" className="text-btn" onClick={onAddTransaction}>
-            <Plus size={16} aria-hidden /> Opération
-          </button>
-        )}
-        <button
-          type="button"
-          className="text-btn plain"
-          onClick={onArchive}
-          aria-label={client.archived ? `Restaurer ${client.nom}` : `Archiver ${client.nom}`}
-        >
-          {client.archived ? <ArchiveRestore size={17} aria-hidden /> : <Archive size={17} aria-hidden />}
-          {client.archived ? 'Restaurer' : 'Archiver'}
-        </button>
-      </div>
-    </article>
   )
 }

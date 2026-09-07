@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react'
 import { ArrowDownLeft, ArrowUpRight, Percent, ReceiptText, UserPlus, Users, Wallet } from 'lucide-react'
+import { toast } from 'sonner'
 import { getInsights, getPeriodStats } from '../lib/storage'
+import { formatMoney } from '../lib/format'
 import type { Insights, PeriodStats } from '../lib/storage-contract'
+import DepositsChart from './DepositsChart'
 
 type Period = 'day' | 'week' | 'month' | 'quarter'
 
@@ -40,34 +43,48 @@ export default function Dashboard() {
   const [insights, setInsights] = useState<Insights | null>(null)
   const [period, setPeriod] = useState<Period>('week')
   const [stats, setStats] = useState<PeriodStats | null>(null)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    getInsights().then(setInsights).catch(error => console.error('Failed to load insights:', error))
+    getInsights()
+      .then(setInsights)
+      .catch(error => {
+        console.error('Failed to load insights:', error)
+        setFailed(true)
+      })
   }, [])
 
   useEffect(() => {
     const range = rangeFor(period)
-    getPeriodStats(range.from, range.to).then(setStats).catch(error => console.error('Failed to load period:', error))
+    getPeriodStats(range.from, range.to)
+      .then(setStats)
+      .catch(error => {
+        console.error('Failed to load period:', error)
+        toast.error('Chargement des données impossible')
+      })
   }, [period])
 
-  const money = (amount: number) => `${amount.toLocaleString('fr-FR')} FCFA`
   const range = rangeFor(period)
-  const series = stats?.series ?? []
-  const max = Math.max(1, ...series.map(point => point.total))
-  const step = Math.max(1, Math.ceil(series.length / 6))
-  const peak = series.reduce<{ total: number; label: string }>(
-    (best, point) => (point.total > best.total ? point : best),
-    { total: 0, label: '' },
-  )
-  const average = series.length === 0 ? 0 : Math.round((stats?.depots ?? 0) / series.length)
 
   const values: Record<string, string> = {
-    depots: money(stats?.depots ?? 0),
-    retraits: money(stats?.retraits ?? 0),
-    net: money(stats?.net ?? 0),
+    depots: formatMoney(stats?.depots ?? 0),
+    retraits: formatMoney(stats?.retraits ?? 0),
+    net: formatMoney(stats?.net ?? 0),
     collectes: (stats?.collectes ?? 0).toString(),
     nouveaux: (stats?.nouveaux ?? 0).toString(),
     transactions: (stats?.transactions ?? 0).toString(),
+  }
+
+  if (failed && !insights) {
+    return (
+      <div className="dashboard">
+        <div className="empty-state">
+          <h3>Données illisibles</h3>
+          <p>Le stockage local semble corrompu. Réessayez ou réimportez une sauvegarde.</p>
+          <button type="button" className="btn" onClick={() => window.location.reload()}>Réessayer</button>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -86,15 +103,15 @@ export default function Dashboard() {
 
       <div className="hero">
         <p className="hero-label">Trésorerie nette</p>
-        <p className="hero-value">{money(insights?.totalNet ?? 0)}</p>
+        <p className="hero-value">{formatMoney(insights?.totalNet ?? 0)}</p>
         <div className="hero-row">
           <div className="hero-chip">
             <span>Brut total</span>
-            <strong>{money(insights?.totalBrut ?? 0)}</strong>
+            <strong>{formatMoney(insights?.totalBrut ?? 0)}</strong>
           </div>
           <div className="hero-chip">
             <span>Collecté jour</span>
-            <strong>{money(insights ? insights.daily7[6].total : 0)}</strong>
+            <strong>{formatMoney(insights ? insights.daily7[6].total : 0)}</strong>
           </div>
         </div>
       </div>
@@ -109,25 +126,7 @@ export default function Dashboard() {
         </select>
       </div>
 
-      <div className="card" style={{ cursor: 'default' }}>
-        <div className="chart-head">
-          <h3>{range.label}</h3>
-          <strong>{money(stats?.depots ?? 0)}</strong>
-        </div>
-        <div className="chart" role="img" aria-label={`${range.label} : total ${money(stats?.depots ?? 0)}`}>
-          {series.map((point, index) => (
-            <div className="bar" key={`${point.label}-${index}`} title={`${point.label} : ${money(point.total)}`}>
-              <div className="bar-track">
-                <div className="bar-fill" style={{ height: `${Math.max(4, Math.round((point.total / max) * 100))}%` }} />
-              </div>
-              <span>{index % step === 0 || index === series.length - 1 ? point.label : ''}</span>
-            </div>
-          ))}
-        </div>
-        <p className="hint-text" style={{ marginBottom: 0 }}>
-          Moyenne {money(average)} par barre{peak.label ? ` · Pic ${money(peak.total)} (${peak.label})` : ''}
-        </p>
-      </div>
+      <DepositsChart title={range.label} total={stats?.depots ?? 0} series={stats?.series ?? []} />
 
       <div className="stats-grid">
         {tiles.map(tile => {
@@ -150,7 +149,7 @@ export default function Dashboard() {
       <div className="card" style={{ cursor: 'default' }}>
         <div className="chart-head">
           <h3><Percent size={16} aria-hidden /> Théoriques — mois en cours</h3>
-          <strong>{money(stats?.theoriques ?? 0)}</strong>
+          <strong>{formatMoney(stats?.theoriques ?? 0)}</strong>
         </div>
         <p className="hint-text" style={{ marginBottom: stats && stats.theoriquesClients > 0 ? '0.75rem' : 0 }}>
           {stats == null
@@ -163,7 +162,7 @@ export default function Dashboard() {
           <div className="setting-row" key={month.moisAnnee}>
             <span>{month.label}</span>
             {month.collected ? (
-              <strong className="month-done">✓ {money(month.montant)}</strong>
+              <strong className="month-done">✓ {formatMoney(month.montant)}</strong>
             ) : (
               <strong className="month-todo">À collecter</strong>
             )}
