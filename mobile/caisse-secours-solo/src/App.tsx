@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Toaster } from 'sonner'
+import { Toaster, toast } from 'sonner'
 import { ArrowUp } from 'lucide-react'
 import { Capacitor } from '@capacitor/core'
 import { App as CapApp } from '@capacitor/app'
@@ -23,6 +23,7 @@ export default function App() {
   const [showTransactionModal, setShowTransactionModal] = useState(false)
   const [transactionClient, setTransactionClient] = useState<Client | null>(null)
   const [dbReady, setDbReady] = useState(false)
+  const [bootFailed, setBootFailed] = useState(false)
   const [bootLabel, setBootLabel] = useState('Initialisation de l\'application...')
   const [clientsTick, setClientsTick] = useState(0)
   const { y } = useScrollState()
@@ -61,10 +62,10 @@ export default function App() {
         await initPersist()
         setBootLabel('Préparation de la base locale...')
         await initDB()
+        setDbReady(true)
       } catch (error) {
         console.error('Boot failed:', error)
-      } finally {
-        setDbReady(true)
+        setBootFailed(true)
       }
     }
     boot()
@@ -84,13 +85,21 @@ export default function App() {
       setClientsTick(tick => tick + 1)
     } catch (error) {
       console.error('Failed to save transaction:', error)
+      toast.error(error instanceof Error ? error.message : 'Enregistrement impossible')
     }
   }
 
   if (!dbReady) {
     return (
-      <div className="app" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh' }}>
-        <p style={{ fontSize: '16px', color: '#666' }}>{bootLabel}</p>
+      <div className="app boot-screen">
+        {bootFailed ? (
+          <>
+            <p>Stockage indisponible. Vérifiez l’espace libre puis réessayez.</p>
+            <button type="button" className="btn" onClick={() => window.location.reload()}>Réessayer</button>
+          </>
+        ) : (
+          <p>{bootLabel}</p>
+        )}
       </div>
     )
   }

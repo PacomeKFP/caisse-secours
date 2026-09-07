@@ -9,7 +9,7 @@ interface AddTransactionModalProps {
     montant: number
     description?: string
     sourceDestination: string
-  }) => void
+  }) => void | Promise<void>
   onClose: () => void
   editingTransaction?: Transaction | null
 }
@@ -20,25 +20,37 @@ export default function AddTransactionModal({ clientName, onSave, onClose, editi
   const [montant, setMontant] = useState(editingTransaction?.montant.toString() || '')
   const [description, setDescription] = useState(editingTransaction?.description || '')
   const [sourceDestination, setSourceDestination] = useState(editingTransaction?.sourceDestination || 'Recette journalière')
+  const [saving, setSaving] = useState(false)
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    
-    const amount = parseFloat(montant)
-    
-    if (!amount || amount <= 0) {
+    if (saving) return
+
+    const raw = montant.trim()
+    if (!/^\d+$/.test(raw)) {
+      toast.error('Montant invalide : chiffres uniquement')
+      return
+    }
+    const amount = parseInt(raw, 10)
+
+    if (amount <= 0) {
       toast.error('Le montant doit être supérieur à 0')
       return
     }
 
     const source = sourceDestination.trim() || (type === 'depot' ? 'Recette journalière' : 'Retrait espèces')
 
-    onSave({
-      type,
-      montant: amount,
-      description: description.trim() || undefined,
-      sourceDestination: source
-    })
+    setSaving(true)
+    try {
+      await onSave({
+        type,
+        montant: amount,
+        description: description.trim() || undefined,
+        sourceDestination: source
+      })
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -50,16 +62,17 @@ export default function AddTransactionModal({ clientName, onSave, onClose, editi
         
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label>Type de transaction</label>
-            <select value={type} onChange={e => setType(e.target.value as 'depot' | 'retrait')}>
+            <label htmlFor="tx-type">Type de transaction</label>
+            <select id="tx-type" value={type} onChange={e => setType(e.target.value as 'depot' | 'retrait')}>
               <option value="depot">Dépôt</option>
               <option value="retrait">Retrait</option>
             </select>
           </div>
 
           <div className="form-group">
-            <label>Montant (FCFA)</label>
+            <label htmlFor="tx-amount">Montant (FCFA)</label>
             <input
+              id="tx-amount"
               type="number"
               value={montant}
               onChange={e => setMontant(e.target.value)}
@@ -71,8 +84,9 @@ export default function AddTransactionModal({ clientName, onSave, onClose, editi
           </div>
 
           <div className="form-group">
-            <label>Source/Destination</label>
+            <label htmlFor="tx-source">Source/Destination</label>
             <input
+              id="tx-source"
               type="text"
               value={sourceDestination}
               onChange={e => setSourceDestination(e.target.value)}
@@ -81,8 +95,9 @@ export default function AddTransactionModal({ clientName, onSave, onClose, editi
           </div>
 
           <div className="form-group">
-            <label>Description (optionnel)</label>
+            <label htmlFor="tx-desc">Description (optionnel)</label>
             <textarea
+              id="tx-desc"
               value={description}
               onChange={e => setDescription(e.target.value)}
               placeholder="Ex: Épargne journalière"
@@ -91,11 +106,11 @@ export default function AddTransactionModal({ clientName, onSave, onClose, editi
           </div>
 
           <div className="form-actions">
-            <button type="button" className="btn btn-secondary" onClick={onClose}>
+            <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>
               Annuler
             </button>
-            <button type="submit" className="btn">
-              {isEditing ? 'Mettre à jour' : 'Enregistrer'}
+            <button type="submit" className="btn" disabled={saving}>
+              {saving ? 'Enregistrement…' : isEditing ? 'Mettre à jour' : 'Enregistrer'}
             </button>
           </div>
         </form>
