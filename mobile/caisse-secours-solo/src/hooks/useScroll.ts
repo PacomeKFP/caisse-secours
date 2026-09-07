@@ -1,27 +1,50 @@
 import { useState, useEffect } from 'react'
 
-export function useScrollState() {
-  const [y, setY] = useState(0)
-  const [descending, setDescending] = useState(false)
+interface ScrollSnapshot {
+  y: number
+  descending: boolean
+}
 
-  useEffect(() => {
-    let last = window.scrollY
-    let queued = false
-    const onScroll = () => {
-      if (queued) return
-      queued = true
-      requestAnimationFrame(() => {
-        const current = window.scrollY
-        setY(current)
-        if (current > 320 && current > last + 6) setDescending(true)
-        else if (current < last - 6 || current < 140) setDescending(false)
-        last = current
-        queued = false
-      })
-    }
+const listeners = new Set<(snapshot: ScrollSnapshot) => void>()
+let lastY = 0
+let lastDescending = false
+let listening = false
+let queued = false
+
+function currentSnapshot(): ScrollSnapshot {
+  return { y: window.scrollY, descending: lastDescending }
+}
+
+function onScroll() {
+  if (queued) return
+  queued = true
+  requestAnimationFrame(() => {
+    const y = window.scrollY
+    if (y > 320 && y > lastY + 6) lastDescending = true
+    else if (y < lastY - 6 || y < 140) lastDescending = false
+    lastY = y
+    queued = false
+    const snapshot = currentSnapshot()
+    listeners.forEach((notify) => notify(snapshot))
+  })
+}
+
+function subscribe(notify: (snapshot: ScrollSnapshot) => void): () => void {
+  listeners.add(notify)
+  if (!listening) {
+    listening = true
+    lastY = window.scrollY
     window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [])
+  }
+  return () => {
+    listeners.delete(notify)
+  }
+}
 
-  return { y, descending }
+export function useScrollState(): ScrollSnapshot {
+  const [snapshot, setSnapshot] = useState<ScrollSnapshot>({ y: 0, descending: false })
+
+  useEffect(() => subscribe(setSnapshot), [])
+
+  return snapshot
 }
