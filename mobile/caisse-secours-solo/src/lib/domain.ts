@@ -226,6 +226,19 @@ export function looksLikeTransactions(rows: unknown[]): boolean {
   return !!first && typeof first.clientId === 'string' && Number.isFinite(Number(first.montant))
 }
 
+export const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
+
+export function mergeById<T extends { id: string }>(stored: T[], incoming: T[]): { merged: T[]; imported: number; skipped: number } {
+  const known = new Set(stored.map(item => item.id))
+  const fresh = incoming.filter(item => !known.has(item.id))
+  return { merged: [...stored, ...fresh], imported: fresh.length, skipped: incoming.length - fresh.length }
+}
+
+export function pushError(errors: string[], message: string): void {
+  if (errors.length < 20) errors.push(message)
+  else if (errors.length === 20) errors.push('…')
+}
+
 function configFingerprint(config: CommissionTranche[]): string {
   return [...config]
     .sort((a, b) => a.montantMin - b.montantMin)
